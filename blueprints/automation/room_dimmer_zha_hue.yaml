@@ -1,0 +1,422 @@
+blueprint:
+  name: Room Dimmer Control (ZHA Hue Dimmer RWL021 / RWL022)
+  description: |
+    Controls the room lighting of the "Room Motion Adaptive Lighting" blueprint with a Philips Hue Dimmer (RWL021 or RWL022) on ZHA. The dimmer never touches the lights itself: it only sets the room's mode helper (auto / manual / off) and level helper, so the lighting blueprint stays in charge.
+
+    **On** short: back to auto when there is motion, otherwise manual at the "On level". Hold: manual at the bright level.
+    **Up / Down** short: manual, level +/- step. Hold: smooth ramp until release. The first press starts from the reference light's current brightness, so the light does not jump.
+    **Off** short: mode off. Hold: mode off plus optional extra actions (music stop, fan, ...), once per hold.
+
+    A room left in manual or off returns to auto after the reset delay once there is no motion, also after a Home Assistant restart, so a guest never leaves it dark or stuck on. A room in mode "disabled" is never touched.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_dimmer_zha_hue.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    devices:
+      name: Devices
+      icon: mdi:light-switch
+      input:
+        remote:
+          name: Hue Dimmer Switch
+          description: Pick the Philips Hue Dimmer (RWL021 or RWL022) of this room.
+          selector:
+            device:
+              filter:
+                - integration: zha
+                  manufacturer: Signify Netherlands B.V.
+                  model: RWL022
+                - integration: zha
+                  manufacturer: Philips
+                  model: RWL021
+              multiple: false
+        mode_select:
+          name: Room mode helper
+          description: The input_select the lighting blueprint uses as Manual/Auto Mode.
+          selector:
+            entity:
+              domain:
+                - input_select
+              multiple: false
+        level_number:
+          name: Room level helper
+          description: The input_number the lighting blueprint uses as Manual Brightness.
+          selector:
+            entity:
+              domain:
+                - input_number
+              multiple: false
+        reference_light:
+          name: Reference light
+          description: >
+            Main light of the room. Its brightness is the starting point for Up/Down when the room is
+            not in manual mode.
+          selector:
+            entity:
+              domain:
+                - light
+              multiple: false
+        motion_sensor:
+          name: Motion sensor
+          description: Same motion sensor as the lighting automation of this room.
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+              multiple: false
+    settings:
+      name: Settings
+      icon: mdi:cog
+      collapsed: true
+      input:
+        level_step:
+          name: Step per short press (%)
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 50
+              step: 1
+              mode: slider
+        ramp_step:
+          name: Step per ramp tick while holding (%)
+          description: One tick every 0.4 seconds.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 20
+              step: 1
+              mode: slider
+        min_level:
+          name: Lowest level (%)
+          description: Down never goes below this, so only Off turns the room off.
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 50
+              step: 1
+              mode: slider
+        on_level:
+          name: On level when there is no motion (%)
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+        bright_level:
+          name: Bright level on On hold (%)
+          default: 100
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              mode: slider
+        reset_delay:
+          name: Return to auto after no motion for
+          default:
+            hours: 0
+            minutes: 15
+            seconds: 0
+          selector:
+            duration:
+              enable_second: true
+        off_hold_actions:
+          name: Extra actions on Off hold
+          description: Optional, for example stop the music or switch off a fan. Runs once per hold.
+          default: []
+          selector:
+            action: {}
+
+mode: restart
+
+trigger_variables:
+  t_mode: !input mode_select
+  t_level: !input level_number
+  t_motion: !input motion_sensor
+  t_delay: !input reset_delay
+
+triggers:
+  - trigger: event
+    id: on_short
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: on_short_release
+  - trigger: event
+    id: on_hold
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: on_hold
+  - trigger: event
+    id: up_short
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: up_short_release
+  - trigger: event
+    id: up_hold
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: up_hold
+  - trigger: event
+    id: down_short
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: down_short_release
+  - trigger: event
+    id: down_hold
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: down_hold
+  - trigger: event
+    id: off_short
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: off_short_release
+  - trigger: event
+    id: off_hold
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: off_hold
+  - trigger: state
+    id: reset_motion
+    entity_id: !input motion_sensor
+    to: 'off'
+    for: !input reset_delay
+  - trigger: state
+    id: reset_mode
+    entity_id: !input mode_select
+    to:
+      - manual
+      - 'off'
+    for: !input reset_delay
+  - trigger: template
+    id: reset_idle
+    value_template: |-
+      {% set mode = states[t_mode] %} {% set level = states[t_level] %} {% set motion = states[t_motion] %} {% set limit = now() - timedelta(**t_delay) %} {{ mode is not none and level is not none and motion is not none
+         and mode.state in ['manual', 'off'] and motion.state == 'off'
+         and mode.last_changed <= limit and level.last_changed <= limit
+         and motion.last_changed <= limit }}
+
+conditions:
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: !input mode_select
+        state: disabled
+  - alias: Off hold counts once
+    condition: template
+    value_template: |-
+      {{ trigger.id | default('') != 'off_hold'
+         or (trigger.event.data.args.duration | default(0) | int(0)) <= 8
+         or not is_state(mode_entity, 'off') }}
+
+variables:
+  mode_entity: !input mode_select
+  level_entity: !input level_number
+  ref_light: !input reference_light
+  remote_device: !input remote
+  level_step: !input level_step
+  ramp_step: !input ramp_step
+  min_level: !input min_level
+  on_level: !input on_level
+  bright_level: !input bright_level
+  current_level: |-
+    {% if is_state(mode_entity, 'manual') %}
+      {{ states(level_entity) | float(0) | round(0) | int }}
+    {% else %}
+      {{ (state_attr(ref_light, 'brightness') | float(0) / 255 * 100) | round(0) | int }}
+    {% endif %}
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: on_short
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: state
+                    entity_id: !input motion_sensor
+                    state: 'on'
+                sequence:
+                  - action: input_select.select_option
+                    target:
+                      entity_id: !input mode_select
+                    data:
+                      option: auto
+            default:
+              - action: input_number.set_value
+                target:
+                  entity_id: !input level_number
+                data:
+                  value: '{{ [[on_level, min_level] | max, 100] | min }}'
+              - action: input_select.select_option
+                target:
+                  entity_id: !input mode_select
+                data:
+                  option: manual
+      - conditions:
+          - condition: trigger
+            id: on_hold
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input level_number
+            data:
+              value: '{{ [[bright_level, min_level] | max, 100] | min }}'
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: manual
+      - conditions:
+          - condition: trigger
+            id: up_short
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input level_number
+            data:
+              value: '{{ [[current_level + level_step, min_level] | max, 100] | min }}'
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: manual
+      - conditions:
+          - condition: trigger
+            id: down_short
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input level_number
+            data:
+              value: '{{ [[current_level - level_step, min_level] | max, 100] | min }}'
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: manual
+      - conditions:
+          - condition: trigger
+            id: up_hold
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input level_number
+            data:
+              value: '{{ [[current_level, min_level] | max, 100] | min }}'
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: manual
+          - repeat:
+              sequence:
+                - action: input_number.set_value
+                  target:
+                    entity_id: !input level_number
+                  data:
+                    value: '{{ [states(level_entity) | float(0) + ramp_step, 100] | min }}'
+                - wait_for_trigger:
+                    - trigger: event
+                      event_type: zha_event
+                      event_data:
+                        device_id: '{{ remote_device }}'
+                        command: up_long_release
+                  timeout:
+                    milliseconds: 400
+                  continue_on_timeout: true
+              until:
+                - condition: template
+                  value_template: |-
+                    {{ wait.trigger is not none
+                       or states(level_entity) | float(0) >= 100
+                       or repeat.index >= 40 }}
+      - conditions:
+          - condition: trigger
+            id: down_hold
+        sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: !input level_number
+            data:
+              value: '{{ [[current_level, min_level] | max, 100] | min }}'
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: manual
+          - repeat:
+              sequence:
+                - action: input_number.set_value
+                  target:
+                    entity_id: !input level_number
+                  data:
+                    value: '{{ [states(level_entity) | float(0) - ramp_step, min_level] | max }}'
+                - wait_for_trigger:
+                    - trigger: event
+                      event_type: zha_event
+                      event_data:
+                        device_id: '{{ remote_device }}'
+                        command: down_long_release
+                  timeout:
+                    milliseconds: 400
+                  continue_on_timeout: true
+              until:
+                - condition: template
+                  value_template: |-
+                    {{ wait.trigger is not none
+                       or states(level_entity) | float(0) <= min_level
+                       or repeat.index >= 40 }}
+      - conditions:
+          - condition: trigger
+            id: off_short
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: 'off'
+      - conditions:
+          - condition: trigger
+            id: off_hold
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: 'off'
+          - sequence: !input off_hold_actions
+      - conditions:
+          - condition: trigger
+            id:
+              - reset_motion
+              - reset_mode
+              - reset_idle
+          - condition: state
+            entity_id: !input motion_sensor
+            state: 'off'
+          - condition: state
+            entity_id: !input mode_select
+            state:
+              - manual
+              - 'off'
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: !input mode_select
+            data:
+              option: auto

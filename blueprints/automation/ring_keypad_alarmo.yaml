@@ -1,0 +1,537 @@
+blueprint:
+  name: Ring Keypad for Alarmo
+  description: |
+    Connects a Ring Alarm Keypad v2 (Z-Wave JS) to an Alarmo alarm panel.
+
+    **Keypad to alarm:** a code plus Disarm or Enter disarms. A code plus Home or Away arms, or switches between home and away while already armed. When a sensor is open the keypad asks for a bypass: press Enter within the bypass window to arm anyway, any other button cancels.
+    **Alarm to keypad:** the keypad shows and announces every alarm state, including night and vacation mode. After a Home Assistant restart or a keypad dropout it is brought back in line at a very low volume.
+    **Alerts (optional):** repeated wrong codes, low battery, mains power lost, keypad offline.
+
+    Only arm requests made on this keypad can make it ask for a bypass or play the wrong-code tone. Requests from other automations or the app do not.
+    Traces are switched off on purpose: a trace would store the entered PIN in readable form.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/ring_keypad_alarmo.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    keypad:
+      name: Keypad
+      description: The Ring keypad device.
+      selector:
+        device:
+          filter:
+            - integration: zwave_js
+              manufacturer: Ring
+    alarm:
+      name: Alarm panel
+      description: The Alarmo panel to keep in sync with the keypad.
+      selector:
+        entity:
+          filter:
+            - integration: alarmo
+              domain: alarm_control_panel
+    behaviour:
+      name: Behaviour
+      icon: mdi:cog
+      collapsed: true
+      input:
+        bypass_window:
+          name: Bypass window
+          description: How long Enter can be pressed to arm anyway after the keypad reports an open sensor.
+          default: 10
+          selector:
+            number:
+              min: 3
+              max: 60
+              unit_of_measurement: seconds
+        resync_volume:
+          name: Resync volume
+          description: Announcement volume when the keypad is brought back in line after a restart or
+            dropout.
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 99
+        keypad_status:
+          name: Keypad node status sensor
+          description: Used to resync the keypad when it comes back, and to alert when it is offline.
+          default: []
+          selector:
+            entity:
+              filter:
+                - integration: zwave_js
+                  domain: sensor
+    alerts:
+      name: Alerts
+      icon: mdi:bell-alert
+      collapsed: true
+      input:
+        alert_actions:
+          name: Alert actions
+          description: >
+            Runs for every alert. The variables alert_type (wrong_code, battery, mains or offline), alert_title
+            and alert_message can be used in templates.
+          default: []
+          selector:
+            action: {}
+        wrong_code_counter:
+          name: Wrong code counter
+          description: A counter helper used only by this automation. Leave empty for no wrong-code alert.
+          default: ''
+          selector:
+            entity:
+              filter:
+                - domain: counter
+        wrong_code_limit:
+          name: Wrong codes before alert
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 20
+        wrong_code_window:
+          name: Wrong code window
+          description: The count starts again when this much time has passed since the last wrong code.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: minutes
+        battery_sensor:
+          name: Battery level sensor
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: battery
+        battery_limit:
+          name: Low battery limit
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 90
+              unit_of_measurement: '%'
+        mains_lost_sensor:
+          name: Mains disconnected sensor
+          description: Binary sensor that is on while the keypad has no mains power.
+          default: []
+          selector:
+            entity:
+              filter:
+                - domain: binary_sensor
+    emergency:
+      name: Emergency buttons
+      icon: mdi:alarm-light
+      collapsed: true
+      input:
+        selected_action_police:
+          name: Police button
+          default: []
+          selector:
+            action: {}
+        selected_action_fire:
+          name: Fire button
+          default: []
+          selector:
+            action: {}
+        selected_action_medical:
+          name: Medical button
+          default: []
+          selector:
+            action: {}
+
+mode: parallel
+
+max: 20
+
+trace:
+  stored_traces: 0
+
+variables:
+  alarm: !input alarm
+  keypad_status: !input keypad_status
+  resync_volume: !input resync_volume
+  wrong_code_counter: !input wrong_code_counter
+  wrong_code_limit: !input wrong_code_limit
+  wrong_code_window: !input wrong_code_window
+  indicators:
+    disarmed: 2
+    armed_home: 10
+    armed_night: 10
+    armed_custom_bypass: 10
+    armed_away: 11
+    armed_vacation: 11
+    triggered: 13
+    pending: 17
+    arming: 18
+  code: |-
+    {{ (trigger.event.data.event_data | default('', true) | string | trim)
+       if trigger.platform == 'event' else '' }}
+  request_id: "{{ 4200 if code == '' else 4201 }}"
+
+triggers:
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 2
+    id: key_enter
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 3
+    id: key_disarm
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 5
+    id: key_armed_away
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 6
+    id: key_armed_home
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 16
+    id: key_fire
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 17
+    id: key_police
+  - trigger: event
+    event_type: zwave_js_notification
+    event_data:
+      command_class: 111
+      device_id: !input keypad
+      event_type: 19
+    id: key_medical
+  - trigger: event
+    event_type: alarmo_failed_to_arm
+    event_data:
+      entity_id: !input alarm
+      reason: invalid_code
+      context_id: 4201
+    id: wrong_code
+  - trigger: event
+    event_type: alarmo_failed_to_arm
+    event_data:
+      entity_id: !input alarm
+      reason: invalid_code
+      context_id: 4200
+    id: missing_code
+  - trigger: state
+    entity_id: !input alarm
+    to:
+      - disarmed
+      - arming
+      - armed_home
+      - armed_away
+      - armed_night
+      - armed_vacation
+      - armed_custom_bypass
+      - pending
+      - triggered
+    not_from:
+      - unknown
+      - unavailable
+    id: alarm_state
+  - trigger: homeassistant
+    event: start
+    id: resync
+  - trigger: state
+    entity_id: !input alarm
+    from:
+      - unknown
+      - unavailable
+    not_to:
+      - unknown
+      - unavailable
+    id: resync
+  - trigger: state
+    entity_id: !input keypad_status
+    to: alive
+    id: resync
+  - trigger: numeric_state
+    entity_id: !input battery_sensor
+    below: !input battery_limit
+    id: battery
+  - trigger: state
+    entity_id: !input mains_lost_sensor
+    to: 'on'
+    for: 00:01:00
+    id: mains
+  - trigger: state
+    entity_id: !input keypad_status
+    to: dead
+    for: 00:05:00
+    id: offline
+
+actions:
+  - choose:
+      - alias: Disarm. Enter without a code only answers a bypass question, so it is left alone here.
+        conditions:
+          - condition: or
+            conditions:
+              - condition: trigger
+                id: key_disarm
+              - condition: and
+                conditions:
+                  - condition: trigger
+                    id: key_enter
+                  - condition: template
+                    value_template: "{{ code != '' }}"
+        sequence:
+          - action: alarmo.disarm
+            data:
+              entity_id: !input alarm
+              code: '{{ code }}'
+              context_id: '{{ request_id }}'
+      - alias: Arm, or switch between home and away
+        conditions:
+          - condition: trigger
+            id:
+              - key_armed_away
+              - key_armed_home
+        sequence:
+          - variables:
+              target_state: "{{ trigger.id | replace('key_', '') }}"
+          - action: alarmo.arm
+            data:
+              entity_id: !input alarm
+              mode: '{{ target_state }}'
+              code: '{{ code }}'
+              force: false
+              context_id: '{{ request_id }}'
+          - alias: Give Alarmo a moment to publish the result
+            delay:
+              milliseconds: 500
+          - alias: Continue only when open sensors blocked this request
+            condition: template
+            value_template: |-
+              {{ states(alarm) not in [target_state, 'arming', 'pending', 'triggered']
+                 and (state_attr(alarm, 'open_sensors') | default({}, true) | length > 0) }}
+          - alias: Sensors require bypass
+            action: zwave_js.set_value
+            target:
+              device_id: !input keypad
+            data:
+              command_class: 135
+              endpoint: 0
+              property: 16
+              property_key: 1
+              value: 99
+          - alias: Wait for the next button
+            wait_for_trigger:
+              - trigger: event
+                event_type: zwave_js_notification
+                event_data:
+                  command_class: 111
+                  device_id: !input keypad
+                  event_type: 2
+              - trigger: event
+                event_type: zwave_js_notification
+                event_data:
+                  command_class: 111
+                  device_id: !input keypad
+                  event_type: 3
+              - trigger: event
+                event_type: zwave_js_notification
+                event_data:
+                  command_class: 111
+                  device_id: !input keypad
+                  event_type: 5
+              - trigger: event
+                event_type: zwave_js_notification
+                event_data:
+                  command_class: 111
+                  device_id: !input keypad
+                  event_type: 6
+              - trigger: event
+                event_type: zwave_js_notification
+                event_data:
+                  command_class: 111
+                  device_id: !input keypad
+                  event_type: 25
+            timeout:
+              seconds: !input bypass_window
+            continue_on_timeout: false
+          - alias: Only Enter without a code confirms, and only if the alarm did not change meanwhile
+            condition: template
+            value_template: |-
+              {{ wait.trigger.event.data.event_type | int(0) == 2
+                 and (wait.trigger.event.data.event_data | default('', true) | string | trim) == ''
+                 and states(alarm) not in [target_state, 'arming', 'pending', 'triggered'] }}
+          - action: alarmo.arm
+            data:
+              entity_id: !input alarm
+              mode: '{{ target_state }}'
+              code: '{{ code }}'
+              force: true
+              context_id: '{{ request_id }}'
+      - alias: Code refused
+        conditions:
+          - condition: trigger
+            id:
+              - wrong_code
+              - missing_code
+        sequence:
+          - alias: Code not accepted tone
+            action: zwave_js.set_value
+            target:
+              device_id: !input keypad
+            data:
+              command_class: 135
+              endpoint: 0
+              property: 9
+              property_key: 1
+              value: 99
+            continue_on_error: true
+          - alias: Count real wrong codes only
+            condition: template
+            value_template: "{{ trigger.id == 'wrong_code' and wrong_code_counter not in ['', none, []]\
+              \ }}"
+          - if:
+              - condition: template
+                value_template: |-
+                  {{ states[wrong_code_counter] is not none
+                     and (now() - states[wrong_code_counter].last_changed).total_seconds()
+                         > wrong_code_window * 60 }}
+            then:
+              - action: counter.reset
+                target:
+                  entity_id: '{{ wrong_code_counter }}'
+          - action: counter.increment
+            target:
+              entity_id: '{{ wrong_code_counter }}'
+          - condition: template
+            value_template: '{{ states(wrong_code_counter) | int(0) >= wrong_code_limit }}'
+          - action: counter.reset
+            target:
+              entity_id: '{{ wrong_code_counter }}'
+          - variables:
+              alert_type: wrong_code
+              alert_title: Wrong alarm codes
+              alert_message: >-
+                {{ wrong_code_limit | int }} wrong codes were entered on the alarm keypad, the last at
+                {{ now().strftime('%H:%M') }}. The alarm is {{ states(alarm) | replace('_', ' ') }}.
+          - sequence: !input alert_actions
+      - alias: Show the alarm state on the keypad
+        conditions:
+          - condition: trigger
+            id: alarm_state
+        sequence:
+          - variables:
+              new_state: '{{ trigger.to_state.state }}'
+              delay_seconds: '{{ trigger.to_state.attributes.delay | default(0, true) | int(0) }}'
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ new_state in ['arming', 'pending'] }}"
+                sequence:
+                  - alias: Exit or entry countdown
+                    action: zwave_js.set_value
+                    target:
+                      device_id: !input keypad
+                    data:
+                      command_class: 135
+                      endpoint: 0
+                      property: '{{ indicators[new_state] }}'
+                      property_key: timeout
+                      value: '{{ delay_seconds // 60 }}m{{ delay_seconds % 60 }}s'
+            default:
+              - alias: Mode or siren. Key 9 is the sound level, key 1 the light with normal voice.
+                action: zwave_js.set_value
+                target:
+                  device_id: !input keypad
+                data:
+                  command_class: 135
+                  endpoint: 0
+                  property: '{{ indicators[new_state] }}'
+                  property_key: "{{ 9 if new_state == 'triggered' else 1 }}"
+                  value: 99
+          - alias: A disarm clears the wrong code count
+            if:
+              - condition: template
+                value_template: |-
+                  {{ new_state == 'disarmed' and wrong_code_counter not in ['', none, []]
+                     and states(wrong_code_counter) | int(0) > 0 }}
+            then:
+              - action: counter.reset
+                target:
+                  entity_id: '{{ wrong_code_counter }}'
+      - alias: Resync after a restart or dropout
+        conditions:
+          - condition: trigger
+            id: resync
+        sequence:
+          - alias: Wait until both the alarm and the keypad are available
+            wait_template: |-
+              {{ states(alarm) not in ['unknown', 'unavailable']
+                 and (keypad_status in ['', none, []] or is_state(keypad_status, 'alive')) }}
+            timeout: 00:05:00
+            continue_on_timeout: false
+          - delay:
+              seconds: 5
+          - variables:
+              new_state: '{{ states(alarm) }}'
+          - alias: A running countdown is left alone, the next state change updates the keypad
+            condition: template
+            value_template: "{{ new_state in indicators and new_state not in ['arming', 'pending'] }}"
+          - action: zwave_js.set_value
+            target:
+              device_id: !input keypad
+            data:
+              command_class: 135
+              endpoint: 0
+              property: '{{ indicators[new_state] }}'
+              property_key: 9
+              value: "{{ 99 if new_state == 'triggered' else resync_volume | int }}"
+      - alias: Keypad health
+        conditions:
+          - condition: trigger
+            id:
+              - battery
+              - mains
+              - offline
+        sequence:
+          - variables:
+              alert_type: '{{ trigger.id }}'
+              alert_title: |-
+                {{ {'battery': 'Alarm keypad battery low',
+                    'mains': 'Alarm keypad lost mains power',
+                    'offline': 'Alarm keypad offline'}[trigger.id] }}
+              alert_message: >-
+                {% if trigger.id == 'battery' %}The keypad battery is at {{ trigger.to_state.state }}%.
+                {%- elif trigger.id == 'mains' %}The keypad is running on its battery. {%- else %}The
+                keypad has not responded for 5 minutes. The alarm itself keeps working. {%- endif %}
+          - sequence: !input alert_actions
+      - conditions:
+          - condition: trigger
+            id: key_fire
+        sequence: !input selected_action_fire
+      - conditions:
+          - condition: trigger
+            id: key_police
+        sequence: !input selected_action_police
+      - conditions:
+          - condition: trigger
+            id: key_medical
+        sequence: !input selected_action_medical

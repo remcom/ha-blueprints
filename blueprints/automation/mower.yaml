@@ -1,0 +1,373 @@
+blueprint:
+  name: Robotgrasmaaier — Slim schema & regendetectie
+  description: >
+    Start de robotmaaier automatisch op geplande tijden. Slaat maaisessies over bij regen of te hoge neerslag,
+    wacht na regen de ingestelde droogtijd, en probeert daarna alsnog te starten zolang het tijdvenster
+    het toelaat — ook als de regen al vóór de starttijd stopte. Stuurt meldingen bij fouten en wanneer
+    de maaier klaar is. Compatibel met alle lawn_mower entiteiten (Husqvarna, Worx, Gardena…).
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/mower.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    mower_entity:
+      name: Robotgrasmaaier
+      description: Kies de lawn_mower entiteit van je robot.
+      selector:
+        entity:
+          domain:
+            - lawn_mower
+          multiple: false
+          reorder: false
+    section_planning:
+      name: Planning
+      icon: mdi:calendar-clock
+      collapsed: false
+      input:
+        schedule_days:
+          name: Maaidiagen
+          description: Op welke dagen mag de maaier automatisch starten?
+          default:
+            - '0'
+            - '2'
+            - '5'
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Maandag
+                  value: '0'
+                - label: Dinsdag
+                  value: '1'
+                - label: Woensdag
+                  value: '2'
+                - label: Donderdag
+                  value: '3'
+                - label: Vrijdag
+                  value: '4'
+                - label: Zaterdag
+                  value: '5'
+                - label: Zondag
+                  value: '6'
+              custom_value: false
+              sort: false
+        schedule_time:
+          name: Geplande starttijd
+          description: >
+            Vanaf dit tijdstip probeert de maaier te starten. Lukt dat niet (regen, nog nat), dan probeert
+            hij het opnieuw zodra het droog genoeg is, tot de eindtijd hieronder.
+          default: '10:00:00'
+          selector:
+            time: {}
+        time_window_end:
+          name: Niet starten na
+          description: >
+            Harde eindgrens — ook na regenvertraging wordt er na dit tijdstip niet meer gestart.
+          default: '20:00:00'
+          selector:
+            time: {}
+        max_mows_per_week:
+          name: Maximum maaibeurten per week
+          description: Wordt automatisch elke maandag gereset.
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 7
+              step: 1
+              mode: slider
+        mow_count_helper:
+          name: Weekenteller (input_number helper)
+          description: >
+            Maak aan via Instellingen → Helpers → Toevoegen → Nummer. Stel in: minimum = 0, maximum =
+            7, stapgrootte = 1.
+          selector:
+            entity:
+              domain:
+                - input_number
+              multiple: false
+              reorder: false
+        skip_helper:
+          name: Skip vandaag (input_boolean helper)
+          description: >
+            Maak aan via Instellingen → Helpers → Toevoegen → Schakelaar. Zet op Aan om maaien vandaag
+            handmatig over te slaan. Gaat ook automatisch aan zodra de maaier vandaag gestart is (zodat
+            hij niet twee keer op een dag start). Wordt elke nacht gereset.
+          selector:
+            entity:
+              domain:
+                - input_boolean
+              multiple: false
+              reorder: false
+    section_rain:
+      name: Regen
+      icon: mdi:weather-rainy
+      collapsed: false
+      input:
+        rain_binary_sensor:
+          name: Regensensor (binair)
+          description: >
+            Binaire sensor — Aan = het regent nu. Wordt gebruikt om direct maaien te blokkeren en de wachttijd
+            te berekenen.
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+              multiple: false
+              reorder: false
+        rain_mm_sensor:
+          name: Neerslagsensor (mm)
+          description: >
+            Sensor met gevallen neerslag in mm (bijv. mm vandaag of intensiteit). Komt boven de drempel
+            → hele dag overgeslagen.
+          selector:
+            entity:
+              domain:
+                - sensor
+              multiple: false
+              reorder: false
+        rain_mm_threshold:
+          name: Neerslagdrempel (mm)
+          description: >
+            Boven deze waarde wordt de maaisessie voor die dag volledig overgeslagen — ook als het op
+            dat moment droog is.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 50
+              step: 0.5
+              unit_of_measurement: mm
+              mode: slider
+        rain_wait_minutes:
+          name: Wachttijd na regen (minuten)
+          description: >
+            Hoelang moet de regensensor minstens 'uit' staan voordat de maaier mag starten? Na een herstart
+            van Home Assistant telt deze tijd opnieuw vanaf de herstart.
+          default: 120
+          selector:
+            number:
+              min: 0
+              max: 480
+              step: 15
+              unit_of_measurement: min
+              mode: slider
+    section_notifications:
+      name: Meldingen
+      icon: mdi:bell-outline
+      collapsed: false
+      input:
+        notify_target:
+          name: Notificatie service
+          description: >
+            Volledige service-naam, bijv. notify.mobile_app_mijn_telefoon of notify.notify voor de standaard
+            notificatie.
+          default: notify.notify
+          selector:
+            text:
+              multiline: false
+              multiple: false
+        notify_on_start:
+          name: Melding wanneer maaier start
+          default: false
+          selector:
+            boolean: {}
+        notify_on_done:
+          name: Melding wanneer maaier klaar en gedokt is
+          default: true
+          selector:
+            boolean: {}
+        notify_on_error:
+          name: Melding bij een fout
+          default: true
+          selector:
+            boolean: {}
+
+variables:
+  v_mower: !input mower_entity
+  v_rain_binary: !input rain_binary_sensor
+  v_rain_mm: !input rain_mm_sensor
+  v_rain_threshold: !input rain_mm_threshold
+  v_rain_wait: !input rain_wait_minutes
+  v_days: !input schedule_days
+  v_time_end: !input time_window_end
+  v_schedule_time: !input schedule_time
+  v_max_mows: !input max_mows_per_week
+  v_count_helper: !input mow_count_helper
+  v_skip_helper: !input skip_helper
+  v_notify: !input notify_target
+  v_notify_start: !input notify_on_start
+  v_notify_done: !input notify_on_done
+  v_notify_error: !input notify_on_error
+  v_prev_run: >-
+    {%- set lt = this.attributes.last_triggered if this is defined and this.attributes is defined else
+    none -%} {%- if lt is string -%}{%- set lt = as_datetime(lt) -%}{%- endif -%} {{ (lt | as_local).isoformat()
+    if lt is not none else '' }}
+  v_missed_midnight: "{{ v_prev_run != '' and (as_datetime(v_prev_run) | as_local).date() < now().date()\
+    \ }}"
+  v_missed_week: >-
+    {{ v_prev_run != '' and (as_datetime(v_prev_run) | as_local).isocalendar()[:2] != now().isocalendar()[:2]
+    }}
+
+mode: queued
+
+max: 10
+
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    at: !input schedule_time
+    id: try_start
+  - trigger: state
+    entity_id: !input rain_binary_sensor
+    to: 'off'
+    for:
+      minutes: !input rain_wait_minutes
+    id: try_start
+  - trigger: time_pattern
+    minutes: /30
+    id: try_start
+  - trigger: homeassistant
+    event: start
+    id: startup
+  - trigger: state
+    entity_id: !input mower_entity
+    to: error
+    id: mower_error
+  - trigger: state
+    entity_id: !input mower_entity
+    from: returning
+    to: docked
+    id: mower_done
+  - trigger: time
+    at: 00:00:00
+    id: midnight_reset
+
+actions:
+  - if:
+      - condition: trigger
+        id: midnight_reset
+    then:
+      - alias: Reset skip-toggle elke nacht
+        action: input_boolean.turn_off
+        target:
+          entity_id: !input skip_helper
+      - alias: Reset weekenteller elke maandag om middernacht
+        if:
+          - condition: time
+            weekday: mon
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: !input mow_count_helper
+            data:
+              value: 0
+  - if:
+      - condition: trigger
+        id: startup
+    then:
+      - alias: Gemiste nachtelijke reset inhalen
+        if:
+          - condition: template
+            value_template: '{{ v_missed_midnight }}'
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input skip_helper
+      - alias: Gemiste maandag-reset inhalen
+        if:
+          - condition: template
+            value_template: '{{ v_missed_week }}'
+        then:
+          - action: input_number.set_value
+            target:
+              entity_id: !input mow_count_helper
+            data:
+              value: 0
+  - choose:
+      - conditions:
+          - condition: trigger
+            id:
+              - try_start
+              - startup
+          - alias: Juiste dag?
+            condition: template
+            value_template: >
+              {{ now().weekday() | string in v_days }}
+          - alias: Binnen tijdvenster (na starttijd, voor eindtijd)?
+            condition: time
+            after: !input schedule_time
+            before: !input time_window_end
+          - alias: Skip uit (en vandaag nog niet gemaaid)?
+            condition: state
+            entity_id: !input skip_helper
+            state: 'off'
+          - alias: Max maaibeurten niet bereikt?
+            condition: numeric_state
+            entity_id: !input mow_count_helper
+            below: !input max_mows_per_week
+          - alias: Regent het niet, en lang genoeg droog?
+            condition: state
+            entity_id: !input rain_binary_sensor
+            state: 'off'
+            for:
+              minutes: !input rain_wait_minutes
+          - alias: Neerslag onder drempel?
+            condition: template
+            value_template: >
+              {{ states(v_rain_mm) | float(0) < v_rain_threshold | float }}
+          - alias: Maaier staat in het dok (niet al bezig of in storing)?
+            condition: state
+            entity_id: !input mower_entity
+            state: docked
+        sequence:
+          - alias: Start maaier
+            action: lawn_mower.start_mowing
+            target:
+              entity_id: !input mower_entity
+          - alias: Markeer vandaag als gedaan (voorkomt een tweede start)
+            action: input_boolean.turn_on
+            target:
+              entity_id: !input skip_helper
+          - alias: Verhoog weekenteller
+            action: input_number.set_value
+            target:
+              entity_id: !input mow_count_helper
+            data:
+              value: >
+                {{ [states(v_count_helper) | int(0) + 1, v_max_mows | int(7)] | min }}
+          - alias: Optionele startmelding
+            if:
+              - condition: template
+                value_template: '{{ v_notify_start }}'
+            then:
+              - action: '{{ v_notify }}'
+                data:
+                  title: 🌿 Maaier gestart
+                  message: >
+                    De robotmaaier is gestart (maaibeurt {{ [states(v_count_helper) | int(0), v_max_mows
+                    | int(7)] | min }} van {{ v_max_mows }} deze week).
+      - conditions:
+          - condition: trigger
+            id: mower_error
+          - condition: template
+            value_template: '{{ v_notify_error }}'
+        sequence:
+          - action: '{{ v_notify }}'
+            data:
+              title: ⚠️ Maaier — fout gedetecteerd
+              message: >
+                De robotmaaier heeft een fout gedetecteerd en heeft hulp nodig. Controleer de maaier.
+      - conditions:
+          - condition: trigger
+            id: mower_done
+          - condition: template
+            value_template: '{{ v_notify_done }}'
+        sequence:
+          - action: '{{ v_notify }}'
+            data:
+              title: ✅ Maaier klaar
+              message: >
+                De robotmaaier is klaar en staat in het dok. Maaibeurten deze week: {{ states(v_count_helper)
+                | int(0) }}.

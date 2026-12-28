@@ -1,0 +1,297 @@
+blueprint:
+  name: Garden Lights Auto Control (Lux, Motion, Sleep Mode, Curtain) - Dimmable
+  description: |
+    Automatically control garden lights (via a dimmable light entity) based on ambient light level using a lux sensor with configurable hysteresis thresholds. A sleep mode input OR a closed curtain/cover (only counted while it's also dark) disables normal operation, but motion can still temporarily turn on the lights (only when it is not bright outside). If the lux sensor fails, the position of the sun takes over.
+    Every trigger leads to one decision (turn on, turn off or leave alone), and the light is only switched when it is not already in that state, so a brightness you set by hand is left alone. Use the manual override boolean to pause the automation entirely.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/backyard-lights.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    light_entity:
+      name: Dimmable Light
+      description: The dimmable light entity to control.
+      selector:
+        entity:
+          domain:
+            - light
+          multiple: false
+    lux_sensor:
+      name: Lux Sensor
+      description: Lux sensor measuring ambient light level (for dusk/dawn detection).
+      selector:
+        entity:
+          domain:
+            - sensor
+          device_class:
+            - illuminance
+          multiple: false
+    low_lux_threshold:
+      name: Low Lux Threshold (Turn On Below)
+      description: Lux level below which lights turn on (hysteresis low threshold).
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 100000
+          unit_of_measurement: lx
+          step: 1
+          mode: slider
+    high_lux_threshold:
+      name: High Lux Threshold (Turn Off Above)
+      description: Lux level above which lights turn off (hysteresis high threshold).
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 100000
+          unit_of_measurement: lx
+          step: 1
+          mode: slider
+    lux_delay:
+      name: Light Level Must Hold For
+      description: >
+        How long the light level must stay past a threshold before the lights switch, so a passing cloud
+        or a single odd reading is ignored. Choose a time longer than the update interval of the lux sensor.
+      default: 240
+      selector:
+        number:
+          min: 0
+          max: 240
+          step: 10
+          unit_of_measurement: s
+          mode: slider
+    fallback_elevation:
+      name: Sun Elevation When The Lux Sensor Fails
+      description: >
+        Used only when the lux sensor has had no valid value for 5 minutes. It counts as dark below this
+        sun elevation and as bright from 2 degrees above it.
+      default: -3
+      selector:
+        number:
+          min: -12
+          max: 10
+          step: 0.5
+          unit_of_measurement: °
+          mode: slider
+    brightness_pct:
+      name: Brightness
+      description: Brightness of the light when the automation turns it on.
+      default: 45
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    transition_on:
+      name: Fade In Time
+      description: Used if the light supports it.
+      default: 2
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 0.5
+          unit_of_measurement: s
+          mode: slider
+    transition_off:
+      name: Fade Out Time
+      description: Used if the light supports it.
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 0.5
+          unit_of_measurement: s
+          mode: slider
+    motion_sensor:
+      name: Motion Sensor
+      description: Motion sensor to temporarily turn on lights when sleep mode is active.
+      selector:
+        entity:
+          domain:
+            - binary_sensor
+          device_class:
+            - motion
+          multiple: false
+    motion_hold_time:
+      name: Motion Hold Time
+      description: >
+        How long the lights stay on after motion clears during sleep mode or with the curtain closed.
+        This is implemented as a trigger, not as a delay inside the action, so an unrelated trigger (the
+        periodic check, for instance) cannot cut the hold short.
+      default: 120
+      selector:
+        number:
+          min: 10
+          max: 3600
+          step: 10
+          unit_of_measurement: s
+          mode: slider
+    sleep_mode_boolean:
+      name: Sleep Mode Override
+      description: Input boolean that, when ON, keeps lights off unless motion is detected.
+      selector:
+        entity:
+          domain:
+            - input_boolean
+          multiple: false
+    rolling_curtain:
+      name: Rolling Curtain (Optional)
+      description: >-
+        Cover entity that, when closed AND it's dark, acts like sleep mode (keeps lights off unless motion
+        detected).
+      default: []
+      selector:
+        entity:
+          domain:
+            - cover
+          multiple: false
+    manual_override_boolean:
+      name: Manual Override (Optional)
+      description: >
+        While this boolean is ON the automation does nothing at all, so lights set by hand stay as they
+        are. Leave empty to disable.
+      default: []
+      selector:
+        entity:
+          domain:
+            - input_boolean
+          multiple: false
+
+mode: restart
+
+max_exceeded: silent
+
+trace:
+  stored_traces: 50
+
+variables:
+  light_id: !input light_entity
+  motion_id: !input motion_sensor
+  curtain_entity: !input rolling_curtain
+  sleep_boolean: !input sleep_mode_boolean
+  override_boolean: !input manual_override_boolean
+  lux_sensor_entity: !input lux_sensor
+  low_lux: !input low_lux_threshold
+  high_lux: !input high_lux_threshold
+  dark_elevation: !input fallback_elevation
+  hold_time: !input motion_hold_time
+  curtain_id: |-
+    {{ curtain_entity if curtain_entity is string
+       else (curtain_entity | first | default('', true)) }}
+  override_id: |-
+    {{ override_boolean if override_boolean is string
+       else (override_boolean | first | default('', true)) }}
+  lux_ok: '{{ is_number(states(lux_sensor_entity)) }}'
+  current_lux: '{{ states(lux_sensor_entity) | float(0) }}'
+  use_sun: >-
+    {% set s = states[lux_sensor_entity] %} {{ not lux_ok and (s is none or (now() - s.last_changed).total_seconds()
+    >= 300) }}
+  sun_elevation: "{{ state_attr('sun.sun', 'elevation') | float(0) }}"
+  is_dark: |-
+    {{ (lux_ok and current_lux < (low_lux | float(0)))
+       or (use_sun and sun_elevation < (dark_elevation | float(0))) }}
+  is_bright: |-
+    {{ (lux_ok and current_lux > (high_lux | float(0)))
+       or (use_sun and sun_elevation > (dark_elevation | float(0)) + 2) }}
+  curtain_is_closed: |-
+    {{ curtain_id | length > 0 and is_dark
+       and (is_state(curtain_id, 'closed')
+            or state_attr(curtain_id, 'current_position') | int(100) == 0) }}
+  night_mode: "{{ is_state(sleep_boolean, 'on') or curtain_is_closed }}"
+  motion_on: "{{ is_state(motion_id, 'on') }}"
+  motion_hold_pending: |-
+    {% set s = states[motion_id] %} {{ s is not none and s.state != 'on'
+       and (now() - s.last_changed).total_seconds() < (hold_time | int(0)) }}
+  decision: >-
+    {% if is_bright %}turn_off {% elif night_mode and motion_on %}turn_on {% elif night_mode and motion_hold_pending
+    %}hold {% elif night_mode %}turn_off {% elif is_dark %}turn_on {% else %}hold{% endif %}
+  confirm_lux: |-
+    {{ lux_ok and trigger.id | default('') in ['motion', 'motion_cleared', 'periodic_check']
+       and (is_bright or not night_mode) }}
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input lux_sensor
+    below: !input low_lux_threshold
+    for: !input lux_delay
+    id: low
+  - trigger: numeric_state
+    entity_id: !input lux_sensor
+    above: !input high_lux_threshold
+    for: !input lux_delay
+    id: high
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: 'on'
+    id: motion
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: 'off'
+    for: !input motion_hold_time
+    id: motion_cleared
+  - trigger: state
+    entity_id: !input sleep_mode_boolean
+    to: 'on'
+    id: sleep_on
+  - trigger: state
+    entity_id: !input sleep_mode_boolean
+    to: 'off'
+    id: sleep_off
+  - trigger: state
+    entity_id: !input rolling_curtain
+    to: null
+    id: curtain_changed
+  - trigger: time_pattern
+    minutes: /5
+    id: periodic_check
+
+conditions:
+  - alias: Manual override is off (or not configured)
+    condition: template
+    value_template: "{{ override_id | length == 0 or is_state(override_id, 'off') }}"
+
+actions:
+  - alias: Stop when the light is already right (or unavailable)
+    condition: template
+    value_template: |-
+      {{ (decision == 'turn_on' and is_state(light_id, 'off'))
+         or (decision == 'turn_off' and is_state(light_id, 'on')) }}
+  - alias: Confirm the light level when this run was not started by it
+    if:
+      - condition: template
+        value_template: '{{ confirm_lux }}'
+    then:
+      - delay:
+          seconds: !input lux_delay
+      - alias: Still past the threshold, light not changed by hand, no override
+        condition: template
+        value_template: |-
+          {% set lux = states(lux_sensor_entity) %} {{ is_number(lux)
+             and (lux | float(0) < low_lux | float(0) if decision == 'turn_on'
+                  else lux | float(0) > high_lux | float(0))
+             and is_state(light_id, 'off' if decision == 'turn_on' else 'on')
+             and (override_id | length == 0 or is_state(override_id, 'off')) }}
+  - alias: Switch the light
+    if:
+      - condition: template
+        value_template: "{{ decision == 'turn_on' }}"
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: !input light_entity
+        data:
+          brightness_pct: !input brightness_pct
+          transition: !input transition_on
+        continue_on_error: true
+    else:
+      - action: light.turn_off
+        target:
+          entity_id: !input light_entity
+        data:
+          transition: !input transition_off
+        continue_on_error: true

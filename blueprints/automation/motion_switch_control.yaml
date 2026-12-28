@@ -1,0 +1,168 @@
+blueprint:
+  name: Boolean Sensor to Switch Control
+  description: >
+    Control a switch based on the state of a boolean sensor. When the sensor turns on/off, the switch
+    will follow the same state. Includes optional delay and conditions for more advanced control. After
+    a Home Assistant restart the switch is brought in line with the sensor's current state, so a light
+    is never left on because a pending off-delay was lost.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/motion_switch_control.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    boolean_sensor:
+      name: Boolean Sensor
+      description: The boolean sensor that will trigger the automation
+      selector:
+        entity:
+          filter:
+            - domain:
+                - binary_sensor
+            - domain:
+                - input_boolean
+            - domain:
+                - switch
+          multiple: false
+          reorder: false
+    target_switch:
+      name: Target Switch
+      description: The switch to control based on the sensor state
+      selector:
+        entity:
+          filter:
+            - domain:
+                - switch
+            - domain:
+                - input_boolean
+            - domain:
+                - light
+          multiple: false
+          reorder: false
+    sensor_on_action:
+      name: Action when sensor turns ON
+      description: What to do with the switch when sensor turns ON
+      default: turn_on
+      selector:
+        select:
+          options:
+            - label: Turn switch ON
+              value: turn_on
+            - label: Turn switch OFF
+              value: turn_off
+            - label: Toggle switch
+              value: toggle
+            - label: Do nothing
+              value: none
+          multiple: false
+          custom_value: false
+          sort: false
+    sensor_off_action:
+      name: Action when sensor turns OFF
+      description: What to do with the switch when sensor turns OFF
+      default: turn_off
+      selector:
+        select:
+          options:
+            - label: Turn switch ON
+              value: turn_on
+            - label: Turn switch OFF
+              value: turn_off
+            - label: Toggle switch
+              value: toggle
+            - label: Do nothing
+              value: none
+          multiple: false
+          custom_value: false
+          sort: false
+    delay_on:
+      name: Delay when turning ON (optional)
+      description: >
+        How long the sensor has to stay ON before the ON action runs. If it turns off again within this
+        time, nothing happens.
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 0
+      selector:
+        duration:
+          enable_second: true
+    delay_off:
+      name: Delay when turning OFF (optional)
+      description: >
+        How long the sensor has to stay OFF before the OFF action runs. If it turns on again within this
+        time, nothing happens.
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 0
+      selector:
+        duration:
+          enable_second: true
+    additional_conditions:
+      name: Additional Conditions (optional)
+      description: Extra conditions that must be true for the automation to run
+      default: []
+      selector:
+        condition: {}
+
+variables:
+  sensor_entity: !input boolean_sensor
+  target_entity: !input target_switch
+  sensor_on_action_var: !input sensor_on_action
+  sensor_off_action_var: !input sensor_off_action
+
+triggers:
+  - trigger: state
+    entity_id: !input boolean_sensor
+    to: 'on'
+    for: !input delay_on
+    id: sensor_on
+  - trigger: state
+    entity_id: !input boolean_sensor
+    to: 'off'
+    for: !input delay_off
+    id: sensor_off
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+conditions:
+  - condition: and
+    conditions: !input additional_conditions
+
+actions:
+  - variables:
+      wanted: >-
+        {%- if trigger.id == 'sensor_on' -%}{{ sensor_on_action_var }} {%- elif trigger.id == 'sensor_off'
+        -%}{{ sensor_off_action_var }} {%- elif is_state(sensor_entity, 'on') -%}{{ sensor_on_action_var
+        }} {%- elif is_state(sensor_entity, 'off') -%}{{ sensor_off_action_var }} {%- else -%}none{%-
+        endif -%}
+      is_startup: "{{ trigger.id == 'startup' }}"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: >
+              {{ wanted == 'turn_on' and not (is_startup and is_state(target_entity, 'on')) }}
+        sequence:
+          - action: homeassistant.turn_on
+            target:
+              entity_id: !input target_switch
+      - conditions:
+          - condition: template
+            value_template: >
+              {{ wanted == 'turn_off' and not (is_startup and is_state(target_entity, 'off')) }}
+        sequence:
+          - action: homeassistant.turn_off
+            target:
+              entity_id: !input target_switch
+      - conditions:
+          - condition: template
+            value_template: "{{ wanted == 'toggle' and not is_startup }}"
+        sequence:
+          - action: homeassistant.toggle
+            target:
+              entity_id: !input target_switch
+
+mode: restart
+
+max_exceeded: silent

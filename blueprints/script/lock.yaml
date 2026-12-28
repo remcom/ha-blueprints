@@ -1,0 +1,155 @@
+blueprint:
+  name: Door Lock Control Script
+  description: >
+    Control a door lock based on the door sensor state and the desired action. Locking is refused while
+    the door is open or while the door sensor is unreadable; unlocking never depends on the door sensor,
+    since an open door (or a sensor with a flat battery) is exactly when you want the lock released. After
+    the command the script waits for the lock to confirm, and only reports when something went wrong -
+    a lock that jams or does not respond is never reported as a success.
+  domain: script
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/script/lock.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    lock_entity:
+      name: Lock Entity
+      description: The lock entity to control
+      selector:
+        entity:
+          domain:
+            - lock
+          multiple: false
+          reorder: false
+    door_sensor:
+      name: Door Sensor
+      description: The door sensor to check (binary_sensor with door device class)
+      selector:
+        entity:
+          domain:
+            - binary_sensor
+          device_class:
+            - door
+          multiple: false
+          reorder: false
+    lock_action:
+      name: Action
+      description: Choose whether to lock or unlock the door
+      default: lock
+      selector:
+        select:
+          options:
+            - label: Lock
+              value: lock
+            - label: Unlock
+              value: unlock
+          multiple: false
+          custom_value: false
+          sort: false
+    confirm_timeout:
+      name: Confirmation Timeout
+      description: >
+        How long to wait for the lock to report the new state before the operation is reported as failed.
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 120
+          step: 5
+          unit_of_measurement: s
+          mode: slider
+
+mode: single
+
+sequence:
+  - variables:
+      lock_action: !input lock_action
+      lock_entity: !input lock_entity
+      door_sensor: !input door_sensor
+      confirm_timeout: !input confirm_timeout
+      lock_name: "{{ state_attr(lock_entity, 'friendly_name') or lock_entity }}"
+      door_state: '{{ states(door_sensor) }}'
+      lock_state: '{{ states(lock_entity) }}'
+      door_open: "{{ door_state == 'on' }}"
+      door_known: "{{ door_state in ['on', 'off'] }}"
+      notification_id: "door_operation_{{ lock_entity | replace('.', '_') }}"
+  - choose:
+      - alias: Locking needs a readable door sensor
+        conditions:
+          - condition: template
+            value_template: "{{ lock_action == 'lock' and not door_known }}"
+        sequence:
+          - action: persistent_notification.create
+            data:
+              title: Door Operation Failed
+              message: >
+                Cannot lock {{ lock_name }} - the door sensor is {{ door_state }}, so the door position
+                is unknown.
+              notification_id: '{{ notification_id }}'
+      - alias: Locking is refused while the door is open
+        conditions:
+          - condition: template
+            value_template: "{{ lock_action == 'lock' and door_open }}"
+        sequence:
+          - action: persistent_notification.create
+            data:
+              title: Door Operation Warning
+              message: >
+                Cannot lock {{ lock_name }} - door is open! Please close the door first.
+              notification_id: '{{ notification_id }}'
+      - alias: Lock it
+        conditions:
+          - condition: template
+            value_template: "{{ lock_action == 'lock' and lock_state != 'locked' }}"
+        sequence:
+          - action: lock.lock
+            continue_on_error: true
+            target:
+              entity_id: !input lock_entity
+          - wait_template: "{{ is_state(lock_entity, 'locked') }}"
+            timeout:
+              seconds: '{{ confirm_timeout | int(30) }}'
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: '{{ wait.completed }}'
+            then:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: '{{ notification_id }}'
+            else:
+              - action: persistent_notification.create
+                data:
+                  title: Door Lock Failed
+                  message: >
+                    {{ lock_name }} did not confirm it is locked within {{ confirm_timeout | int(30) }}
+                    s. It now reports '{{ states(lock_entity) }}' - check the door.
+                  notification_id: '{{ notification_id }}'
+      - alias: Unlock it
+        conditions:
+          - condition: template
+            value_template: "{{ lock_action == 'unlock' and lock_state not in ['unlocked', 'open'] }}"
+        sequence:
+          - action: lock.unlock
+            continue_on_error: true
+            target:
+              entity_id: !input lock_entity
+          - wait_template: "{{ states(lock_entity) in ['unlocked', 'open'] }}"
+            timeout:
+              seconds: '{{ confirm_timeout | int(30) }}'
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: '{{ wait.completed }}'
+            then:
+              - action: persistent_notification.dismiss
+                data:
+                  notification_id: '{{ notification_id }}'
+            else:
+              - action: persistent_notification.create
+                data:
+                  title: Door Unlock Failed
+                  message: >
+                    {{ lock_name }} did not confirm it is unlocked within {{ confirm_timeout | int(30)
+                    }} s. It now reports '{{ states(lock_entity) }}'.
+                  notification_id: '{{ notification_id }}'
+    default: []

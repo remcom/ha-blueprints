@@ -1,0 +1,130 @@
+# Home Assistant blueprints
+
+[![Validate](https://github.com/remcom/ha-blueprints/actions/workflows/validate.yml/badge.svg)](https://github.com/remcom/ha-blueprints/actions/workflows/validate.yml)
+
+My personal [Home Assistant](https://www.home-assistant.io) blueprints for automations and scripts. They need Home
+Assistant 2024.10 or newer. "Language" is the language of the blueprint's own texts in Home Assistant.
+
+| Blueprint | What it does | Type | Language | Import |
+|-----------|--------------|------|----------|--------|
+| [Room Motion Adaptive Lighting](blueprints/automation/room_motion_adaptive_lighting.yaml) | Motion lighting for up to 10 lights that follows a brightness and color temperature sensor | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_motion_adaptive_lighting.yaml) |
+| [Room Dimmer Control](blueprints/automation/room_dimmer_zha_hue.yaml) | Philips Hue dimmer on ZHA as the wall switch for the room lighting above | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_dimmer_zha_hue.yaml) |
+| [Garden Lights Auto Control](blueprints/automation/backyard-lights.yaml) | Garden light on lux level, with motion, sleep mode and curtain | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbackyard-lights.yaml) |
+| [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
+| [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
+| [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone over MQTT that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
+| [Robotgrasmaaier](blueprints/automation/mower.yaml) | Robot mower schedule with rain detection and drying time | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmower.yaml) |
+| [Door Lock Control Script](blueprints/script/lock.yaml) | Lock or unlock a door and check that it really happened | Script | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fscript%2Flock.yaml) |
+| [Cool Color Scheme Lighting Script](blueprints/script/colors.yaml) | Random colors from one of 33 color schemes on up to 10 lights | Script | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fscript%2Fcolors.yaml) |
+
+## Installation
+
+Click the import button of a blueprint. Or go to **Settings → Automations & scenes → Blueprints → Import
+blueprint** and paste the GitHub URL of the file. Then create an automation or script from it.
+
+To update, choose **Re-import blueprint** in the menu of the blueprint. Your automations keep their settings.
+
+## Blueprints
+
+### Room Motion Adaptive Lighting
+
+Switches the lights of a room on motion and keeps them at the wanted brightness and color temperature. Each light
+has its own maximum, its own brightness for sleep mode, and can stay on while it is dark.
+
+You need:
+
+- a motion sensor;
+- a sensor with the wanted light level in **percent** (not lux), where 0 means daylight;
+- a sensor with the wanted color temperature in Kelvin;
+- two `input_boolean` helpers: automation enabled and sleep mode;
+- an `input_select` with the options `auto`, `manual` and `off`, and optionally `disabled` to stop the room
+  completely;
+- an `input_number` from 0 to 100 for the brightness in manual mode.
+
+### Room Dimmer Control
+
+Goes with Room Motion Adaptive Lighting and uses the same `input_select` and `input_number`. It supports the Philips
+Hue dimmers RWL021 and RWL022 on ZHA, and only changes those helpers, never the lights.
+
+| Button | Short press | Hold |
+|--------|-------------|------|
+| On | Auto when there is motion, otherwise manual at the "on" level | Manual at the bright level |
+| Up / Down | Manual, one step brighter or dimmer | Dim smoothly until released |
+| Off | Off | Off, plus your own extra actions |
+
+The room returns to auto when there has been no motion for a while (15 minutes by default).
+
+### Garden Lights Auto Control
+
+Turns a dimmable light on below one lux level and off above another. In sleep mode, or when a curtain is closed in
+the dark, the light only comes on with motion. When the lux sensor fails, the position of the sun is used.
+
+You need a light, a lux sensor, a motion sensor and an `input_boolean` for sleep mode. A cover and an
+`input_boolean` for manual override are optional.
+
+### Boolean Sensor to Switch Control
+
+Turns a switch, light or `input_boolean` on, off or over when a sensor turns on or off. Each direction has its own
+action and delay, and you can add conditions. After a restart of Home Assistant the switch is matched to the sensor.
+
+### Ring Keypad for Alarmo
+
+Connects a Ring Alarm Keypad v2 to [Alarmo](https://github.com/nielsfaber/alarmo). You arm and disarm with a code,
+and the keypad shows and announces the state of the alarm. It asks for confirmation when a sensor is still open.
+Optional: alerts for wrong codes, battery, mains power and an offline keypad, and actions for the police, fire and
+medical buttons.
+
+You need the Z-Wave JS and Alarmo integrations, and a `counter` helper if you want the wrong code alert. Traces are
+switched off, because a trace would contain the code you entered.
+
+Based on [keypad_blueprint.yaml](https://github.com/ImSorryButWho/HomeAssistantNotes/blob/main/keypad_blueprint.yaml)
+by ImSorryButWho.
+
+### Slimme sproeizone
+
+Starts an irrigation valve that supports the `cyclic_timed_irrigation` command (Tuya, through Zigbee2MQTT) at one or
+two fixed times a day. The valve itself keeps track of the duration. Watering takes longer when a hot day is
+forecast, and is skipped in frost or rain. Create one automation for each zone.
+
+You need the MQTT integration and the topic of the valve, for example `zigbee2mqtt/Sprinkler/set`. All sensors are
+optional.
+
+### Robotgrasmaaier
+
+Starts a robot mower on fixed days. When it rains, it waits until the grass has had time to dry and then tries again
+until the end of the time window. It mows at most once a day and has a maximum per week.
+
+You need:
+
+- a `lawn_mower` entity;
+- a rain sensor (`binary_sensor`) and a sensor with the rainfall in mm;
+- an `input_number` from 0 to 7 with step 1, to count the runs of this week;
+- an `input_boolean` to skip today.
+
+### Door Lock Control Script
+
+Locks or unlocks a door and waits until the lock confirms it. It refuses to lock while the door is open or the door
+sensor does not work; unlocking is always possible. You get a notification in Home Assistant when something goes
+wrong.
+
+### Cool Color Scheme Lighting Script
+
+Gives each light a random color from the scheme you choose. Pass the scheme when you call the script:
+
+```yaml
+action: script.your_color_script
+data:
+  scheme: ocean_depths
+```
+
+The script editor lists all schemes.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report a problem in the
+[issues](https://github.com/remcom/ha-blueprints/issues).
+
+## License
+
+[MIT](LICENSE), except for the parts of `ring_keypad_alarmo.yaml` that come from
+[ImSorryButWho/HomeAssistantNotes](https://github.com/ImSorryButWho/HomeAssistantNotes), which has no license.

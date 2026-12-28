@@ -1,0 +1,745 @@
+blueprint:
+  name: Room Motion Adaptive Lighting
+  description: >
+    Supports up to 10 lights, motion triggers, adaptive brightness, sleep mode dimming, unified manual
+    override, always-on when dark, a run button that re-checks the room (optionally acting as virtual
+    motion), a fallback for failed sensors, optional conditions for automatic switch-on, and separate
+    transition times for switching on, switching off and adaptive changes. Background runs (heartbeat
+    and sensor changes) exit early when nothing would change.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_motion_adaptive_lighting.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    section_room:
+      name: Room sensors
+      icon: mdi:motion-sensor
+      input:
+        motion_sensor:
+          name: Motion Sensor
+          description: The room counts as occupied while this is on.
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+        brightness_sensor:
+          name: Brightness Sensor
+          description: >
+            Wanted light level in percent (0-100), not lux. 0 means daylight: automatic lights stay off.
+            Above 0 counts as dark.
+          selector:
+            entity:
+              domain: sensor
+        color_temp_sensor:
+          name: Color Temperature Sensor
+          description: >
+            Wanted color temperature in Kelvin. When it is unavailable, lights are controlled without
+            changing their color.
+          selector:
+            entity:
+              domain: sensor
+    section_control:
+      name: Control helpers
+      icon: mdi:tune
+      input:
+        automation_enabled:
+          name: Automation Enabled
+          description: Nothing is controlled while this is off.
+          selector:
+            entity:
+              domain: input_boolean
+        sleep_mode_switch:
+          name: Sleep Mode Toggle
+          description: While on, lights use their sleep brightness.
+          selector:
+            entity:
+              domain: input_boolean
+        manual_mode:
+          name: Manual/Auto Mode
+          description: >
+            Dropdown helper with the options auto, manual and off (exact, lowercase). Add the option disabled
+            if you want to be able to stop this room completely.
+          selector:
+            entity:
+              domain: input_select
+        manual_brightness:
+          name: Manual Brightness
+          description: Brightness in percent (0-100) used in manual mode.
+          selector:
+            entity:
+              domain: input_number
+    section_timing:
+      name: Delays and transitions
+      icon: mdi:timer-outline
+      input:
+        no_motion_off_delay:
+          name: Delay Before Turning Off Lights After No Motion
+          selector:
+            number:
+              min: 0
+              max: 3600
+              step: 1
+              unit_of_measurement: s
+        transition_time_on:
+          name: Transition Time When Turning On
+          description: How long it takes for lights to fade in when turning on
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 0.1
+              mode: box
+              unit_of_measurement: s
+        transition_time_off:
+          name: Transition Time When Turning Off
+          description: How long it takes for lights to fade out when turning off
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 0.1
+              mode: box
+              unit_of_measurement: s
+        transition_time_adaptive:
+          name: Transition Time For Adaptive Changes
+          description: >
+            Fade used when a light that is already on follows the brightness or color temperature sensor.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 0.1
+              mode: box
+              unit_of_measurement: s
+    section_button:
+      name: Run button
+      icon: mdi:gesture-tap-button
+      collapsed: true
+      input:
+        trigger_button:
+          name: Manual Trigger Button (Optional)
+          description: Pressing this re-checks the room right away.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_button
+                - button
+        button_hold_time:
+          name: Button Hold Time
+          description: >
+            0 = only re-check the room, without pretending there is motion. Higher = a press also counts
+            as motion for this long, even if the motion sensor sees nothing.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3600
+              step: 1
+              mode: box
+              unit_of_measurement: s
+    section_extra:
+      name: Extra conditions and sensor fallback
+      icon: mdi:shield-check-outline
+      collapsed: true
+      input:
+        auto_on_conditions:
+          name: Conditions For Automatic Switch-On (Optional)
+          description: >
+            In auto mode a light is only switched on when all these conditions pass, for example TV is
+            not playing. Lights that are already on keep adapting, lights still go off normally, and manual
+            mode ignores this. Once the conditions pass again, lights follow within 5 minutes or at the
+            next motion.
+          default: []
+          selector:
+            condition: {}
+        fallback_brightness:
+          name: Fallback Light Level
+          description: >
+            Used instead of the brightness sensor when that sensor has failed and motion has to switch
+            a light on. Each light's max dimming still applies. Lights that are already on stay as they
+            are. 0 = do not switch on.
+          default: 50
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        always_on_when_dark_enabled:
+          name: Enable Always On When Dark Mode
+          description: >
+            When enabled, selected lights will stay on when it's dark (brightness sensor > 0) and not
+            in sleep mode
+          default: false
+          selector:
+            boolean: {}
+    section_light_1:
+      name: Light 1
+      icon: mdi:lightbulb
+      input:
+        light_1:
+          name: Light 1
+          selector:
+            entity:
+              domain: light
+        light_1_max_dimming:
+          name: Light 1 Max Dimming
+          description: Brightness when the brightness sensor is at 100%. 0 = not used in auto mode.
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_1_sleep_brightness:
+          name: Light 1 Sleep Brightness
+          description: Brightness on motion during sleep mode. 0 = stays off.
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_1_always_on_when_dark:
+          name: Light 1 Always On When Dark
+          description: "Keep this light on when it's dark (brightness sensor > 0) but not during sleep\
+            \ mode"
+          default: false
+          selector:
+            boolean: {}
+    section_light_2:
+      name: Light 2
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_2:
+          name: Light 2
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_2_max_dimming:
+          name: Light 2 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_2_sleep_brightness:
+          name: Light 2 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_2_always_on_when_dark:
+          name: Light 2 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_3:
+      name: Light 3
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_3:
+          name: Light 3
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_3_max_dimming:
+          name: Light 3 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_3_sleep_brightness:
+          name: Light 3 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_3_always_on_when_dark:
+          name: Light 3 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_4:
+      name: Light 4
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_4:
+          name: Light 4
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_4_max_dimming:
+          name: Light 4 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_4_sleep_brightness:
+          name: Light 4 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_4_always_on_when_dark:
+          name: Light 4 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_5:
+      name: Light 5
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_5:
+          name: Light 5
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_5_max_dimming:
+          name: Light 5 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_5_sleep_brightness:
+          name: Light 5 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_5_always_on_when_dark:
+          name: Light 5 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_6:
+      name: Light 6
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_6:
+          name: Light 6
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_6_max_dimming:
+          name: Light 6 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_6_sleep_brightness:
+          name: Light 6 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_6_always_on_when_dark:
+          name: Light 6 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_7:
+      name: Light 7
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_7:
+          name: Light 7
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_7_max_dimming:
+          name: Light 7 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_7_sleep_brightness:
+          name: Light 7 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_7_always_on_when_dark:
+          name: Light 7 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_8:
+      name: Light 8
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_8:
+          name: Light 8
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_8_max_dimming:
+          name: Light 8 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_8_sleep_brightness:
+          name: Light 8 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_8_always_on_when_dark:
+          name: Light 8 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_9:
+      name: Light 9
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_9:
+          name: Light 9
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_9_max_dimming:
+          name: Light 9 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_9_sleep_brightness:
+          name: Light 9 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_9_always_on_when_dark:
+          name: Light 9 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+    section_light_10:
+      name: Light 10
+      icon: mdi:lightbulb-outline
+      collapsed: true
+      input:
+        light_10:
+          name: Light 10
+          default: null
+          selector:
+            entity:
+              domain: light
+        light_10_max_dimming:
+          name: Light 10 Max Dimming
+          default: 100
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_10_sleep_brightness:
+          name: Light 10 Sleep Brightness
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+        light_10_always_on_when_dark:
+          name: Light 10 Always On When Dark
+          default: false
+          selector:
+            boolean: {}
+
+mode: restart
+
+trigger_variables:
+  button_hold: !input button_hold_time
+
+triggers:
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: 'on'
+    id: state_change
+  - trigger: state
+    entity_id: !input brightness_sensor
+    to: null
+    id: adaptive
+  - trigger: state
+    entity_id: !input color_temp_sensor
+    to: null
+    id: adaptive
+  - trigger: state
+    entity_id: !input sleep_mode_switch
+    to: null
+    id: state_change
+  - trigger: state
+    entity_id: !input automation_enabled
+    to: null
+    id: state_change
+  - trigger: state
+    entity_id: !input manual_mode
+    to: null
+    id: state_change
+  - trigger: state
+    entity_id: !input manual_brightness
+    to: null
+    id: state_change
+  - trigger: state
+    entity_id: !input trigger_button
+    not_from:
+      - unavailable
+      - unknown
+    not_to:
+      - unavailable
+      - unknown
+    id: state_change
+  - trigger: time_pattern
+    minutes: /5
+    id: adaptive
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: 'off'
+    for: !input no_motion_off_delay
+    id: motion_timeout
+  - trigger: state
+    entity_id: !input trigger_button
+    not_to:
+      - unavailable
+      - unknown
+    for: !input button_hold_time
+    id: motion_timeout
+    enabled: '{{ button_hold | float(0) > 0 }}'
+
+conditions:
+  - condition: state
+    entity_id: !input automation_enabled
+    state: 'on'
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: !input manual_mode
+        state: disabled
+
+actions:
+  - alias: Read the room
+    variables:
+      brightness_sensor: !input brightness_sensor
+      motion_sensor: !input motion_sensor
+      button_entity: !input trigger_button
+      button_hold_seconds: !input button_hold_time
+      sleep_switch: !input sleep_mode_switch
+      color_sensor: !input color_temp_sensor
+      manual_mode_select: !input manual_mode
+      manual_brightness_entity: !input manual_brightness
+      transition_on: !input transition_time_on
+      transition_off: !input transition_time_off
+      transition_adaptive: !input transition_time_adaptive
+      no_motion_delay: !input no_motion_off_delay
+      always_on_enabled: !input always_on_when_dark_enabled
+      fallback_level: !input fallback_brightness
+      adaptive_run: "{{ trigger is defined and trigger.id | default('') == 'adaptive' }}"
+      brightness_ok: '{{ is_number(states(brightness_sensor)) }}'
+      ambient: '{{ states(brightness_sensor) | float(0) if brightness_ok else fallback_level | float(0)
+        }}'
+      color_temp_value: '{{ states(color_sensor) | float(0) }}'
+      motion_on: "{{ is_state(motion_sensor, 'on') }}"
+      sleep_mode_on: "{{ is_state(sleep_switch, 'on') }}"
+      manual_mode: '{{ states(manual_mode_select) }}'
+      manual_brightness: >-
+        {{ [[ states(manual_brightness_entity) | float(0) | round(0) | int, 100 ] | min, 0 ] | max }}
+      motion_off_seconds: >
+        {% set s = states[motion_sensor] %} {{ (0 if s is none else (now() - s.last_changed).total_seconds())
+        | round(0) | int }}
+      button_press_seconds: >
+        {% set s = states(button_entity) if button_entity else 'unknown' %} {% set t = as_datetime(s)
+        if s not in ['unknown', 'unavailable', ''] else none %} {{ 999999 if t is none else ((now() -
+        t).total_seconds() | round(0) | int) }}
+      button_active: '{{ button_press_seconds < button_hold_seconds }}'
+      occupied: '{{ motion_on or button_active }}'
+      motion_off_pending: '{{ not occupied and motion_off_seconds < no_motion_delay }}'
+      lights_data:
+        - entity: !input light_1
+          max_dimming: !input light_1_max_dimming
+          sleep_brightness: !input light_1_sleep_brightness
+          always_on_when_dark: !input light_1_always_on_when_dark
+        - entity: !input light_2
+          max_dimming: !input light_2_max_dimming
+          sleep_brightness: !input light_2_sleep_brightness
+          always_on_when_dark: !input light_2_always_on_when_dark
+        - entity: !input light_3
+          max_dimming: !input light_3_max_dimming
+          sleep_brightness: !input light_3_sleep_brightness
+          always_on_when_dark: !input light_3_always_on_when_dark
+        - entity: !input light_4
+          max_dimming: !input light_4_max_dimming
+          sleep_brightness: !input light_4_sleep_brightness
+          always_on_when_dark: !input light_4_always_on_when_dark
+        - entity: !input light_5
+          max_dimming: !input light_5_max_dimming
+          sleep_brightness: !input light_5_sleep_brightness
+          always_on_when_dark: !input light_5_always_on_when_dark
+        - entity: !input light_6
+          max_dimming: !input light_6_max_dimming
+          sleep_brightness: !input light_6_sleep_brightness
+          always_on_when_dark: !input light_6_always_on_when_dark
+        - entity: !input light_7
+          max_dimming: !input light_7_max_dimming
+          sleep_brightness: !input light_7_sleep_brightness
+          always_on_when_dark: !input light_7_always_on_when_dark
+        - entity: !input light_8
+          max_dimming: !input light_8_max_dimming
+          sleep_brightness: !input light_8_sleep_brightness
+          always_on_when_dark: !input light_8_always_on_when_dark
+        - entity: !input light_9
+          max_dimming: !input light_9_max_dimming
+          sleep_brightness: !input light_9_sleep_brightness
+          always_on_when_dark: !input light_9_always_on_when_dark
+        - entity: !input light_10
+          max_dimming: !input light_10_max_dimming
+          sleep_brightness: !input light_10_sleep_brightness
+          always_on_when_dark: !input light_10_always_on_when_dark
+      lights: "{{ lights_data | rejectattr('entity', 'none') | rejectattr('entity', 'eq', '') | list }}"
+      any_light_on: "{{ lights | map(attribute='entity') | select('is_state', 'on') | list | count > 0\
+        \ }}"
+      always_on_possible: |
+        {{ always_on_enabled and brightness_ok and ambient > 0 and not sleep_mode_on
+           and (lights | selectattr('always_on_when_dark') | list | count > 0) }}
+  - alias: Stop when nothing would change
+    condition: template
+    value_template: |
+      {{ manual_mode != 'auto' or occupied or motion_off_pending
+         or always_on_possible or any_light_on }}
+  - repeat:
+      for_each: '{{ lights }}'
+      sequence:
+        - alias: Decide what this light should do
+          variables:
+            ent: '{{ repeat.item.entity }}'
+            is_on: "{{ is_state(ent, 'on') }}"
+            level_val: '{{ repeat.item.max_dimming | float(0) }}'
+            auto_pct: |
+              {% if sleep_mode_on %}
+                {% set b = repeat.item.sleep_brightness | float(0) | round(0) | int %}
+              {% else %}
+                {% set b = (level_val * ambient / 100.0) | round(0) | int %}
+                {% if ambient > 0 and level_val > 0 %}{% set b = [b, 1] | max %}{% endif %}
+              {% endif %} {{ [[ b, 100 ] | min, 0 ] | max }}
+            always_on_light: |
+              {{ always_on_enabled and repeat.item.always_on_when_dark
+                 and manual_mode == 'auto' and not sleep_mode_on }}
+            decision: |
+              {% if manual_mode == 'off' %}turn_off {% elif manual_mode == 'manual' %}{{ 'turn_on' if manual_brightness > 0 else 'turn_off' }} {% elif always_on_light and not brightness_ok and not (occupied and not is_on) %}hold {% elif always_on_light and brightness_ok and auto_pct > 0 %}turn_on {% elif occupied and level_val > 0 %}
+                {% if not brightness_ok and not sleep_mode_on and is_on %}hold
+                {% else %}{{ 'turn_on' if auto_pct > 0 else 'turn_off' }}{% endif %}
+              {% elif motion_off_pending %}hold {% else %}turn_off{% endif %}
+            target_pct: "{{ manual_brightness if manual_mode == 'manual' else auto_pct }}"
+            color_data: |
+              {% set modes = state_attr(ent, 'supported_color_modes') or [] %} {% set kmin = state_attr(ent, 'min_color_temp_kelvin') or 2000 %} {% set kmax = state_attr(ent, 'max_color_temp_kelvin') or 6535 %} {% set k = [[ color_temp_value | round(0) | int, kmax ] | min, kmin ] | max %} {% if 'color_temp' in modes and color_temp_value > 0 %}
+                {{ {'color_temp_kelvin': k} }}
+              {% else %}
+                {{ {} }}
+              {% endif %}
+            already_at_target: |
+              {% set cur_pct = (state_attr(ent, 'brightness') | float(0) / 255 * 100) | round(0) | int %} {% set cur_k = state_attr(ent, 'color_temp_kelvin') %} {% set want_k = color_data.get('color_temp_kelvin') if color_data else none %} {{ is_on and ((cur_pct - (target_pct | int(0))) | abs) <= 1
+                 and (want_k is none or (cur_k is not none and (cur_k - want_k) | abs <= 25)) }}
+            fade: '{{ transition_adaptive if adaptive_run and is_on else transition_on }}'
+        - choose:
+            - alias: Turn off
+              conditions:
+                - condition: template
+                  value_template: "{{ decision == 'turn_off' and is_on }}"
+              sequence:
+                - action: light.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: '{{ ent }}'
+                  data:
+                    transition: '{{ transition_off }}'
+            - alias: Turn on or adjust
+              conditions:
+                - condition: template
+                  value_template: "{{ decision == 'turn_on' and not already_at_target }}"
+                - alias: Already on, manual mode, or automatic switch-on is allowed
+                  condition: or
+                  conditions:
+                    - condition: template
+                      value_template: "{{ is_on or manual_mode == 'manual' }}"
+                    - condition: and
+                      conditions: !input auto_on_conditions
+              sequence:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: '{{ ent }}'
+                  data: "{{ {'brightness_pct': target_pct, 'transition': fade} | combine(color_data) }}"

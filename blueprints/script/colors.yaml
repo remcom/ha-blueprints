@@ -1,0 +1,493 @@
+blueprint:
+  name: Cool Color Scheme Lighting Script
+  description: >
+    Apply beautiful cool color schemes to your lights with randomized color distribution. Supports up
+    to 10 lights and 6 predefined color schemes. Each time you run the script, lights will be assigned
+    random colors from the selected palette for variety.
+  domain: script
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/script/colors.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    light_1:
+      name: Light 1
+      description: First light entity
+      selector:
+        entity:
+          domain: light
+    light_2:
+      name: Light 2 (Optional)
+      description: Second light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_3:
+      name: Light 3 (Optional)
+      description: Third light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_4:
+      name: Light 4 (Optional)
+      description: Fourth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_5:
+      name: Light 5 (Optional)
+      description: Fifth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_6:
+      name: Light 6 (Optional)
+      description: Sixth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_7:
+      name: Light 7 (Optional)
+      description: Seventh light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_8:
+      name: Light 8 (Optional)
+      description: Eighth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_9:
+      name: Light 9 (Optional)
+      description: Ninth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    light_10:
+      name: Light 10 (Optional)
+      description: Tenth light entity
+      default: ''
+      selector:
+        entity:
+          domain: light
+    default_brightness:
+      name: Default Brightness
+      description: Brightness level for the lights (1-255)
+      default: 180
+      selector:
+        number:
+          min: 1
+          max: 255
+          step: 1
+    transition_time:
+      name: Transition Time
+      description: Transition time in seconds
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 10
+          step: 1
+
+variables:
+  all_lights:
+    - !input light_1
+    - !input light_2
+    - !input light_3
+    - !input light_4
+    - !input light_5
+    - !input light_6
+    - !input light_7
+    - !input light_8
+    - !input light_9
+    - !input light_10
+  configured_lights: >
+    {{ all_lights | reject('none') | reject('eq', '') | list }}
+  color_schemes:
+    cool_minimalist:
+      name: Cool Minimalist
+      colors:
+        - [255, 255, 255]
+        - [230, 240, 255]
+        - [240, 248, 255]
+        - [248, 248, 255]
+    ocean_depths:
+      name: Ocean Depths
+      colors:
+        - [0, 128, 128]
+        - [25, 25, 112]
+        - [72, 209, 204]
+        - [95, 158, 160]
+        - [176, 224, 230]
+    nordic_cool:
+      name: Nordic Cool
+      colors:
+        - [211, 211, 211]
+        - [176, 196, 222]
+        - [255, 255, 255]
+        - [230, 230, 250]
+        - [192, 192, 192]
+    sage_stone:
+      name: Sage & Stone
+      colors:
+        - [159, 175, 153]
+        - [128, 128, 128]
+        - [245, 245, 220]
+        - [105, 128, 104]
+        - [169, 169, 169]
+    moonlight_modern:
+      name: Moonlight Modern
+      colors:
+        - [169, 169, 169]
+        - [192, 192, 192]
+        - [255, 255, 255]
+        - [221, 160, 221]
+        - [211, 211, 211]
+    winter_forest:
+      name: Winter Forest
+      colors:
+        - [34, 139, 34]
+        - [70, 130, 180]
+        - [47, 79, 79]
+        - [95, 158, 160]
+        - [85, 107, 47]
+    arctic_breeze:
+      name: Arctic Breeze
+      colors:
+        - [176, 224, 230]
+        - [230, 230, 250]
+        - [255, 255, 255]
+        - [176, 196, 222]
+        - [245, 255, 250]
+    midnight_blues:
+      name: Midnight Blues
+      colors:
+        - [25, 25, 112]
+        - [72, 61, 139]
+        - [106, 90, 205]
+        - [123, 104, 238]
+        - [147, 112, 219]
+    cozy_fireplace:
+      name: Cozy Fireplace
+      colors:
+        - [255, 140, 0]
+        - [255, 69, 0]
+        - [250, 128, 114]
+        - [255, 160, 122]
+        - [255, 218, 185]
+    golden_hour:
+      name: Golden Hour
+      colors:
+        - [255, 215, 0]
+        - [255, 165, 0]
+        - [255, 140, 0]
+        - [255, 228, 181]
+        - [255, 248, 220]
+    autumn_harvest:
+      name: Autumn Harvest
+      colors:
+        - [205, 92, 92]
+        - [160, 82, 45]
+        - [255, 140, 0]
+        - [255, 165, 0]
+        - [218, 165, 32]
+    warm_earth:
+      name: Warm Earth
+      colors:
+        - [139, 69, 19]
+        - [160, 82, 45]
+        - [210, 180, 140]
+        - [222, 184, 135]
+        - [245, 245, 220]
+    sunset_glow:
+      name: Sunset Glow
+      colors:
+        - [255, 69, 0]
+        - [255, 140, 0]
+        - [255, 20, 147]
+        - [255, 105, 180]
+        - [255, 182, 193]
+    candlelight:
+      name: Candlelight
+      colors:
+        - [255, 228, 181]
+        - [255, 218, 185]
+        - [255, 239, 213]
+        - [255, 248, 220]
+        - [255, 250, 240]
+    rustic_cabin:
+      name: Rustic Cabin
+      colors:
+        - [139, 69, 19]
+        - [205, 92, 92]
+        - [160, 82, 45]
+        - [255, 140, 0]
+        - [210, 180, 140]
+    desert_warmth:
+      name: Desert Warmth
+      colors:
+        - [255, 140, 0]
+        - [255, 165, 0]
+        - [218, 165, 32]
+        - [238, 203, 173]
+        - [250, 235, 215]
+    tropical_paradise:
+      name: Tropical Paradise
+      colors:
+        - [0, 255, 127]
+        - [255, 20, 147]
+        - [255, 140, 0]
+        - [30, 144, 255]
+        - [255, 215, 0]
+    neon_nights:
+      name: Neon Nights
+      colors:
+        - [255, 0, 255]
+        - [0, 255, 255]
+        - [255, 255, 0]
+        - [255, 0, 0]
+        - [0, 255, 0]
+    electric_dreams:
+      name: Electric Dreams
+      colors:
+        - [138, 43, 226]
+        - [255, 20, 147]
+        - [0, 255, 255]
+        - [255, 140, 0]
+        - [124, 252, 0]
+    rainbow_burst:
+      name: Rainbow Burst
+      colors:
+        - [255, 0, 0]
+        - [255, 165, 0]
+        - [255, 255, 0]
+        - [0, 255, 0]
+        - [0, 0, 255]
+        - [138, 43, 226]
+    miami_vice:
+      name: Miami Vice
+      colors:
+        - [255, 20, 147]
+        - [0, 255, 255]
+        - [255, 0, 255]
+        - [30, 144, 255]
+        - [255, 105, 180]
+    spring_garden:
+      name: Spring Garden
+      colors:
+        - [154, 205, 50]
+        - [255, 192, 203]
+        - [255, 255, 0]
+        - [144, 238, 144]
+        - [255, 182, 193]
+    deep_forest:
+      name: Deep Forest
+      colors:
+        - [34, 139, 34]
+        - [0, 100, 0]
+        - [85, 107, 47]
+        - [107, 142, 35]
+        - [50, 205, 50]
+    mountain_meadow:
+      name: Mountain Meadow
+      colors:
+        - [124, 252, 0]
+        - [173, 216, 230]
+        - [255, 255, 224]
+        - [152, 251, 152]
+        - [135, 206, 235]
+    lavender_fields:
+      name: Lavender Fields
+      colors:
+        - [147, 112, 219]
+        - [221, 160, 221]
+        - [138, 43, 226]
+        - [186, 85, 211]
+        - [255, 240, 245]
+    royal_purple:
+      name: Royal Purple
+      colors:
+        - [75, 0, 130]
+        - [138, 43, 226]
+        - [147, 112, 219]
+        - [186, 85, 211]
+        - [221, 160, 221]
+    emerald_luxury:
+      name: Emerald Luxury
+      colors:
+        - [0, 100, 0]
+        - [0, 128, 0]
+        - [50, 205, 50]
+        - [144, 238, 144]
+        - [240, 255, 240]
+    sapphire_elegance:
+      name: Sapphire Elegance
+      colors:
+        - [25, 25, 112]
+        - [0, 0, 139]
+        - [0, 0, 205]
+        - [30, 144, 255]
+        - [135, 206, 250]
+    champagne_gold:
+      name: Champagne Gold
+      colors:
+        - [255, 215, 0]
+        - [255, 228, 181]
+        - [255, 239, 213]
+        - [255, 248, 220]
+        - [255, 250, 240]
+    cherry_blossom:
+      name: Cherry Blossom
+      colors:
+        - [255, 182, 193]
+        - [255, 192, 203]
+        - [255, 105, 180]
+        - [255, 20, 147]
+        - [255, 255, 255]
+    summer_breeze:
+      name: Summer Breeze
+      colors:
+        - [135, 206, 235]
+        - [255, 255, 224]
+        - [144, 238, 144]
+        - [255, 218, 185]
+        - [255, 255, 255]
+    halloween_spook:
+      name: Halloween Spook
+      colors:
+        - [255, 140, 0]
+        - [128, 0, 128]
+        - [255, 255, 0]
+        - [0, 0, 0]
+        - [255, 0, 0]
+    christmas_magic:
+      name: Christmas Magic
+      colors:
+        - [255, 0, 0]
+        - [0, 128, 0]
+        - [255, 215, 0]
+        - [255, 255, 255]
+        - [192, 192, 192]
+
+fields:
+  scheme:
+    name: Color scheme
+    description: Color scheme to apply
+    example: ocean_depths
+    required: true
+    default: cool_minimalist
+    selector:
+      select:
+        options:
+          - label: Cool Minimalist - Soft whites and pale blues
+            value: cool_minimalist
+          - label: Ocean Depths - Teals, navy blues, and seafoam
+            value: ocean_depths
+          - label: Nordic Cool - Pale grays and soft blues
+            value: nordic_cool
+          - label: Sage & Stone - Muted greens and cool grays
+            value: sage_stone
+          - label: Moonlight Modern - Cool grays with purple accents
+            value: moonlight_modern
+          - label: Winter Forest - Deep greens and steel blues
+            value: winter_forest
+          - label: Arctic Breeze - Powder blues and mint
+            value: arctic_breeze
+          - label: Midnight Blues - Deep blues and purples
+            value: midnight_blues
+          - label: Cozy Fireplace - Warm oranges and salmon
+            value: cozy_fireplace
+          - label: Golden Hour - Golds and warm oranges
+            value: golden_hour
+          - label: Autumn Harvest - Reds, browns, and golds
+            value: autumn_harvest
+          - label: Warm Earth - Browns, tans, and beiges
+            value: warm_earth
+          - label: Sunset Glow - Oranges, pinks, and reds
+            value: sunset_glow
+          - label: Candlelight - Soft warm whites and peach
+            value: candlelight
+          - label: Rustic Cabin - Browns, reds, and oranges
+            value: rustic_cabin
+          - label: Desert Warmth - Sandy oranges and golds
+            value: desert_warmth
+          - label: Tropical Paradise - Bright greens, pinks, blues
+            value: tropical_paradise
+          - label: Neon Nights - Electric magentas, cyans, yellows
+            value: neon_nights
+          - label: Electric Dreams - Violets, pinks, and cyans
+            value: electric_dreams
+          - label: Rainbow Burst - Full spectrum colors
+            value: rainbow_burst
+          - label: Miami Vice - Hot pinks and electric blues
+            value: miami_vice
+          - label: Spring Garden - Fresh greens, pinks, yellows
+            value: spring_garden
+          - label: Deep Forest - Rich greens and earth tones
+            value: deep_forest
+          - label: Mountain Meadow - Greens, blues, and yellows
+            value: mountain_meadow
+          - label: Lavender Fields - Purples and light blues
+            value: lavender_fields
+          - label: Royal Purple - Indigos, violets, and plums
+            value: royal_purple
+          - label: Emerald Luxury - Rich greens and mint
+            value: emerald_luxury
+          - label: Sapphire Elegance - Deep to light blues
+            value: sapphire_elegance
+          - label: Champagne Gold - Golds and cream whites
+            value: champagne_gold
+          - label: Cherry Blossom - Soft to deep pinks
+            value: cherry_blossom
+          - label: Summer Breeze - Light blues, yellows, greens
+            value: summer_breeze
+          - label: Halloween Spook - Orange, purple, yellow
+            value: halloween_spook
+          - label: Christmas Magic - Red, green, gold, white
+            value: christmas_magic
+
+sequence:
+  - alias: Refuse to run without a scheme
+    if:
+      - condition: template
+        value_template: '{{ scheme is not defined or scheme not in color_schemes }}'
+    then:
+      - action: persistent_notification.create
+        data:
+          title: Colour scheme script
+          message: >
+            Called without a valid `scheme`. Pass one of: {{ color_schemes.keys() | list | join(', ')
+            }}.
+          notification_id: light_color_scheme_error
+      - stop: No valid scheme given
+  - action: light.turn_on
+    target:
+      entity_id: '{{ configured_lights }}'
+    data:
+      brightness: !input default_brightness
+      transition: 2
+  - repeat:
+      count: '{{ configured_lights | length }}'
+      sequence:
+        - variables:
+            current_light: '{{ configured_lights[repeat.index - 1] }}'
+            selected_colors: "{{ color_schemes[scheme]['colors'] }}"
+            random_color: '{{ selected_colors | random }}'
+        - action: light.turn_on
+          target:
+            entity_id: '{{ current_light }}'
+          data:
+            rgb_color: '{{ random_color }}'
+            brightness: !input default_brightness
+            transition: !input transition_time
+        - delay: 00:00:01
+
+mode: restart

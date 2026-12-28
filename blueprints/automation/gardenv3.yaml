@@ -1,0 +1,416 @@
+blueprint:
+  name: Slimme sproeizone (MQTT cyclische irrigatie)
+  author: Claude (Cowork)
+  homeassistant:
+    min_version: 2024.10.0
+  description: |
+    Stuurt één cyclische irrigatieklep (Tuya/Zigbee2MQTT, commando "cyclic_timed_irrigation") aan op vaste tijden via mqtt.publish. Het apparaat handelt de sproeiduur zelf af — de blueprint stuurt alleen het startcommando met de berekende duur.
+    Houdt rekening met:
+      • Vaste starttijd(en) en gekozen weekdagen.
+      • Een globale aan/uit-schakelaar (input_boolean) om al het sproeien te pauzeren.
+      • Vorstbescherming op basis van de HUIDIGE temperatuur (op het sproeimoment).
+      • Regen: overslaan op basis van de weersconditie, een neerslagsensor
+        en/of de verwachte neerslag van vandaag uit de weersvoorspelling.
+      • Temperatuur-afhankelijke duur op basis van het VERWACHTE DAGMAXIMUM
+        (een dagmax-sensor of de dagvoorspelling van de weer-entiteit),
+        met een maximum-cap.
+
+    Maak per zone één automatisering op basis van deze blueprint. Alle sensoren behalve het MQTT-topic zijn optioneel — laat een veld leeg om die controle over te slaan.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/gardenv3.yaml
+  input:
+    zone_en_schema:
+      name: Zone & schema
+      icon: mdi:sprinkler-variant
+      collapsed: false
+      input:
+        device_topic:
+          name: MQTT set-topic
+          description: >
+            Het MQTT-topic waar het startcommando naartoe gaat, bijv. "zigbee2mqtt/Sproeier voortuin/set".
+          selector:
+            text:
+              multiline: false
+              multiple: false
+        start_time:
+          name: Starttijd
+          description: Tijdstip waarop deze zone start.
+          default: 06:00:00
+          selector:
+            time: {}
+        second_start_time:
+          name: Tweede starttijd (optioneel)
+          description: >
+            Tweede sproeimoment op dezelfde dag. Laat gelijk aan de eerste starttijd staan als je maar
+            één keer per dag wilt sproeien.
+          default: 06:00:00
+          selector:
+            time: {}
+        run_days:
+          name: Actieve dagen
+          description: Op welke weekdagen mag deze zone sproeien.
+          default:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - label: Maandag
+                  value: mon
+                - label: Dinsdag
+                  value: tue
+                - label: Woensdag
+                  value: wed
+                - label: Donderdag
+                  value: thu
+                - label: Vrijdag
+                  value: fri
+                - label: Zaterdag
+                  value: sat
+                - label: Zondag
+                  value: sun
+              custom_value: false
+              sort: false
+    duur_en_temperatuur:
+      name: Duur & temperatuur
+      icon: mdi:thermometer
+      collapsed: false
+      input:
+        base_duration:
+          name: Basisduur (minuten)
+          description: >
+            Sproeiduur bij de referentietemperatuur hieronder. Wordt omgerekend naar seconden in het veld
+            "irrigation_duration".
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 240
+              step: 1
+              unit_of_measurement: min
+              mode: box
+        total_number:
+          name: Aantal cycli (total_number)
+          description: Hoe vaak de cyclus herhaald wordt per start.
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 20
+              step: 1
+              mode: box
+        irrigation_interval:
+          name: Interval tussen cycli (seconden)
+          description: Wachttijd tussen cycli; gaat mee in de payload.
+          default: 60
+          selector:
+            number:
+              min: 0
+              max: 3600
+              step: 1
+              unit_of_measurement: s
+              mode: box
+        forecast_max_sensor:
+          name: Dagmax-temperatuursensor (optioneel, voor duur)
+          description: >
+            Een sensor met de VERWACHTE maximumtemperatuur van vandaag. Dit bepaalt de duurverlenging
+            (om 6:00 zegt de huidige temperatuur nog niets over de middaghitte). Heb je deze niet? Vul
+            dan hieronder een weer-entiteit in — dan wordt het dagmaximum uit de dagvoorspelling gehaald.
+            Laat beide leeg om altijd de basisduur te gebruiken.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - sensor
+              multiple: false
+              reorder: false
+        forecast_weather_entity:
+          name: Weer-entiteit voor dagmax (optioneel, voor duur)
+          description: >
+            Alleen gebruikt als er geen dagmax-sensor is ingevuld. Het dagmaximum wordt opgehaald via
+            de dagvoorspelling (weather.get_forecasts). Wordt ook gebruikt voor de verwachte neerslag,
+            als die controle aan staat.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - weather
+              multiple: false
+              reorder: false
+        ref_temperature:
+          name: Referentietemperatuur (°C)
+          description: Bij dit dagmaximum geldt exact de basisduur.
+          default: 20
+          selector:
+            number:
+              min: 0
+              max: 40
+              step: 1
+              unit_of_measurement: °C
+              mode: box
+        minutes_per_degree:
+          name: Extra minuten per graad boven referentie
+          description: >
+            Voor elke graad dat het verwachte dagmaximum boven de referentietemperatuur ligt, wordt zoveel
+            minuten extra gesproeid.
+          default: 0.75
+          selector:
+            number:
+              min: 0
+              max: 10
+              step: 0.25
+              unit_of_measurement: min/°C
+              mode: box
+        max_duration:
+          name: Maximale duur (minuten)
+          description: Absolute bovengrens op de berekende sproeiduur.
+          default: 45
+          selector:
+            number:
+              min: 1
+              max: 240
+              step: 1
+              unit_of_measurement: min
+              mode: box
+    vorst_en_skip:
+      name: Vorstbescherming & overslaan
+      icon: mdi:weather-pouring
+      collapsed: false
+      input:
+        temperature_sensor:
+          name: Huidige temperatuursensor (optioneel, voor vorst)
+          description: >
+            Buitentemperatuur op het sproeimoment. Wordt gebruikt voor vorstbescherming. Laat leeg om
+            vorstbescherming uit te schakelen.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - sensor
+                  device_class:
+                    - temperature
+              multiple: false
+              reorder: false
+        freeze_temp:
+          name: Vorstgrens (°C)
+          description: >
+            Onder deze huidige temperatuur wordt niet gesproeid. Werkt alleen als er een huidige temperatuursensor
+            is gekozen.
+          default: 3
+          selector:
+            number:
+              min: -10
+              max: 15
+              step: 1
+              unit_of_measurement: °C
+              mode: box
+        enable_boolean:
+          name: Hoofdschakelaar (optioneel)
+          description: >
+            Een input_boolean om al het sproeien te pauzeren. Als deze 'uit' staat, wordt overgeslagen.
+            Laat leeg om altijd te sproeien.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - input_boolean
+              multiple: false
+              reorder: false
+        weather_entity:
+          name: Weer-entiteit voor regen (optioneel)
+          description: >
+            Een weather-entiteit. Wordt overgeslagen als de huidige conditie bij de 'regen-condities'
+            hieronder hoort.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - weather
+              multiple: false
+              reorder: false
+        rain_states:
+          name: Regen-condities (overslaan)
+          description: Bij deze weerscondities wordt niet gesproeid.
+          default:
+            - rainy
+            - pouring
+            - lightning-rainy
+            - snowy
+            - snowy-rainy
+            - hail
+          selector:
+            select:
+              multiple: true
+              mode: dropdown
+              options:
+                - rainy
+                - pouring
+                - lightning-rainy
+                - snowy
+                - snowy-rainy
+                - hail
+                - lightning
+                - fog
+              custom_value: false
+              sort: false
+        rain_sensor:
+          name: Neerslagsensor (optioneel)
+          description: >
+            Een sensor met recente/voorspelde neerslag in mm (bijv. regen laatste 24 u of verwachte mm
+            vandaag). Boven de drempel hieronder wordt overgeslagen. Laat leeg om uit te schakelen.
+          default: null
+          selector:
+            entity:
+              filter:
+                - domain:
+                    - sensor
+              multiple: false
+              reorder: false
+        rain_threshold:
+          name: Neerslagdrempel (mm)
+          description: Sla over als de neerslagsensor op of boven deze waarde zit.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 50
+              step: 0.5
+              unit_of_measurement: mm
+              mode: box
+        forecast_rain_threshold:
+          name: Verwachte neerslag vandaag (mm) — overslaan vanaf
+          description: >
+            Sla over als de dagvoorspelling voor vandaag minstens zoveel neerslag verwacht. Gebruikt de
+            weer-entiteit voor dagmax, of anders de weer-entiteit voor regen. 0 = uit.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 50
+              step: 0.5
+              unit_of_measurement: mm
+              mode: box
+
+mode: single
+
+max_exceeded: silent
+
+variables:
+  device_topic: !input device_topic
+  enable_id: !input enable_boolean
+  temp_id: !input temperature_sensor
+  weather_id: !input weather_entity
+  rain_id: !input rain_sensor
+  rain_states: !input rain_states
+  rain_threshold: !input rain_threshold
+  rain_fc_threshold: !input forecast_rain_threshold
+  freeze_temp: !input freeze_temp
+  ref_temp: !input ref_temperature
+  base_minutes: !input base_duration
+  per_degree: !input minutes_per_degree
+  max_minutes: !input max_duration
+  total_number: !input total_number
+  irrigation_interval: !input irrigation_interval
+  maxtemp_id: !input forecast_max_sensor
+  forecast_weather_id: !input forecast_weather_entity
+  fc_entity: >-
+    {% if forecast_weather_id not in [none, ''] %}{{ forecast_weather_id }} {%- elif weather_id not in
+    [none, ''] %}{{ weather_id }} {%- else %}{% endif %}
+  need_fc_for_temp: "{{ maxtemp_id in [none, ''] and forecast_weather_id not in [none, ''] }}"
+  need_fc_for_rain: "{{ (rain_fc_threshold | float(0)) > 0 and fc_entity != '' }}"
+  temp_ok: >
+    {{ (not temp_id) or (states(temp_id) not in ['unavailable', 'unknown', 'none']) }}
+  current_temp: >
+    {{ (states(temp_id) | float(ref_temp)) if temp_id else (ref_temp | float(20)) }}
+
+triggers:
+  - trigger: time
+    at: !input start_time
+  - trigger: time
+    at: !input second_start_time
+
+conditions:
+  - condition: time
+    weekday: !input run_days
+  - "{{ not enable_id or is_state(enable_id, 'on') }}"
+  - '{{ temp_ok }}'
+  - '{{ current_temp > (freeze_temp | float(0)) }}'
+  - '{{ not weather_id or states(weather_id) not in rain_states }}'
+  - '{{ not rain_id or (states(rain_id) | float(0)) < (rain_threshold | float(0)) }}'
+
+actions:
+  - alias: Haal dagvoorspelling op (indien nodig)
+    if:
+      - '{{ need_fc_for_temp or need_fc_for_rain }}'
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        data:
+          type: daily
+        target:
+          entity_id: '{{ fc_entity }}'
+        response_variable: fc
+  - alias: Kies de voorspelling van vandaag
+    variables:
+      fc_list: |-
+        {%- if fc is defined and fc is mapping and fc_entity in fc -%}
+          {{ fc[fc_entity].get('forecast') or [] }}
+        {%- else -%}
+          {{ [] }}
+        {%- endif -%}
+      fc_today: |-
+        {%- set ns = namespace(f=none) -%} {%- for f in fc_list -%}
+          {%- if ns.f is none and f.datetime is defined
+                and (as_datetime(f.datetime) | as_local).date() == now().date() -%}
+            {%- set ns.f = f -%}
+          {%- endif -%}
+        {%- endfor -%} {{ ns.f if ns.f is not none else (fc_list[0] if fc_list | count > 0 else {}) }}
+  - alias: Overslaan bij verwachte regen
+    if:
+      - >-
+        {{ need_fc_for_rain and fc_today.get('precipitation') is not none and (fc_today.get('precipitation')
+        | float(0)) >= (rain_fc_threshold | float(0)) }}
+    then:
+      - stop: 'Overgeslagen: regen verwacht vandaag'
+  - alias: Bereken sproeiduur
+    variables:
+      scale_temp: |-
+        {% if maxtemp_id not in [none, ''] %}
+          {{ states(maxtemp_id) | float(ref_temp) }}
+        {% elif need_fc_for_temp and fc_today.get('temperature') is not none %}
+          {{ fc_today.get('temperature') | float(ref_temp) }}
+        {% else %}
+          {{ ref_temp }}
+        {% endif %}
+      run_minutes: >-
+        {% set extra = ([ (scale_temp | float(ref_temp)) - (ref_temp | float(20)), 0] | max) * (per_degree
+        | float(0)) %} {{ [ (base_minutes | float(1)) + extra, (max_minutes | float(60)) ] | min | round(1)
+        }}
+      irrigation_duration: '{{ (run_minutes | float(1) * 60) | int }}'
+  - alias: Start cyclische irrigatie via MQTT
+    action: mqtt.publish
+    data:
+      topic: '{{ device_topic }}'
+      payload: |-
+        {{
+          {
+            "cyclic_timed_irrigation": {
+              "current_count": 0,
+              "total_number": total_number | int,
+              "irrigation_duration": irrigation_duration | int,
+              "irrigation_interval": irrigation_interval | int
+            }
+          } | to_json
+        }}
