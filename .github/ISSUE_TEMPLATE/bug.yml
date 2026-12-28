@@ -7,6 +7,7 @@ body:
     attributes:
       label: Blueprint
       options:
+        - appliance_finished
         - backyard-lights
         - colors
         - cover_schedule_shading

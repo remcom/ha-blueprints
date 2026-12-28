@@ -1,0 +1,180 @@
+blueprint:
+  name: Appliance Finished
+  description: |
+    Tells you when a washing machine, dishwasher or dryer is finished, based on the power it uses.
+
+    The message can wait until sleep mode is off, somebody is home and there is motion in a room where you can hear it. When the appliance starts again in the meantime, the old message is dropped and you get one for the new run.
+
+    You choose the actions, for example a spoken message or a flashing light. A phone notification is optional.
+
+    A restart of Home Assistant while a message is waiting drops that message.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/appliance_finished.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    power_sensor:
+      name: Power Sensor
+      description: The power the appliance uses now, for example from a smart plug.
+      selector:
+        entity:
+          domain: sensor
+          device_class: power
+    finished_actions:
+      name: Actions
+      description: What to do when the appliance is finished.
+      default: []
+      selector:
+        action:
+    detection:
+      name: Detection
+      icon: mdi:flash
+      input:
+        running_power:
+          name: Running Power
+          description: Above this power the appliance is running, below it the appliance is idle. Choose a value between the standby power and the lowest power during a program.
+          default: 5
+          selector:
+            number:
+              min: 0.5
+              max: 100
+              step: 0.5
+              unit_of_measurement: W
+              mode: box
+        start_delay:
+          name: Start Delay
+          description: The appliance counts as started when it has been above the running power for this long.
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 15
+              unit_of_measurement: min
+        finish_delay:
+          name: Finish Delay
+          description: The appliance counts as finished when it has been below the running power for this long. Make it longer than the longest pause in a program. Many dishwashers pause for about 10 minutes before drying.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: min
+    waiting:
+      name: Wait for the Right Moment
+      icon: mdi:account-clock
+      input:
+        sleep_entity:
+          name: Sleep Mode (optional)
+          description: The message waits while this is on.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - schedule
+              multiple: true
+        home_entity:
+          name: Somebody Home (optional)
+          description: The actions wait until one of these is home or on.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+                - person
+                - group
+              multiple: true
+        room_sensor:
+          name: Room Sensors (optional)
+          description: The actions wait until one of these is on. Choose the motion or presence sensors of the rooms where you can hear or see the message.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              multiple: true
+    phone:
+      name: Phone Notification
+      icon: mdi:cellphone-message
+      collapsed: true
+      input:
+        notify_entity:
+          name: Phones (optional)
+          description: The notification waits for sleep mode, but not for somebody to be home.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        notify_title:
+          name: Title
+          default: Appliance
+          selector:
+            text:
+        notify_message:
+          name: Message
+          default: The appliance is finished.
+          selector:
+            text:
+
+# One run covers one program: it starts with the appliance and ends after the message.
+mode: single
+max_exceeded: silent
+
+variables:
+  power_sensor: !input power_sensor
+  running_power: !input running_power
+  sleep_entities: !input sleep_entity
+  home_entities: !input home_entity
+  room_sensors: !input room_sensor
+  phones: !input notify_entity
+
+# The same power limit is used for start and finish. With a higher limit for the start, every swing in power during a
+# program would trigger again and fill the list of traces.
+triggers:
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input running_power
+    for:
+      minutes: !input start_delay
+
+conditions: []
+
+actions:
+  - alias: Repeat when the appliance starts again before the message is given
+    repeat:
+      sequence:
+        - alias: Wait until the appliance is finished
+          wait_for_trigger:
+            - trigger: numeric_state
+              entity_id: !input power_sensor
+              below: !input running_power
+              for:
+                minutes: !input finish_delay
+        - alias: Wait until sleep mode is off
+          wait_template: >-
+            {{ sleep_entities | select('is_state', 'on') | list | count == 0
+            or states(power_sensor) | float(0) > running_power }}
+        - alias: Send the phone notification
+          if:
+            - "{{ phones | count > 0 and states(power_sensor) | float(0) <= running_power }}"
+          then:
+            - action: notify.send_message
+              target:
+                entity_id: !input notify_entity
+              data:
+                title: !input notify_title
+                message: !input notify_message
+              continue_on_error: true
+        - alias: Wait until somebody can hear or see the message
+          wait_template: >-
+            {{ (sleep_entities | select('is_state', 'on') | list | count == 0
+            and (home_entities | count == 0 or home_entities | select('is_state', ['on', 'home']) | list | count > 0)
+            and (room_sensors | count == 0 or room_sensors | select('is_state', 'on') | list | count > 0))
+            or states(power_sensor) | float(0) > running_power }}
+      until:
+        - "{{ states(power_sensor) | float(0) <= running_power }}"
+  - alias: Run the actions
+    choose: []
+    default: !input finished_actions

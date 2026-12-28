@@ -19,6 +19,7 @@ Assistant.
 | [Garden Lights Auto Control](blueprints/automation/backyard-lights.yaml) | Garden light on lux level, with motion, sleep mode and curtain | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbackyard-lights.yaml) |
 | [Cover Schedule and Sun Shading](blueprints/automation/cover_schedule_shading.yaml) | Open and close a cover on light and time, with sun shading, sleep mode and window contact | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcover_schedule_shading.yaml) |
 | [Door Light](blueprints/automation/door_light.yaml) | Closet, pantry or shed light that follows the door, with a maximum time, dim warning, motion and night brightness | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdoor_light.yaml) |
+| [Appliance Finished](blueprints/automation/appliance_finished.yaml) | Tells you when a washing machine or dishwasher is finished, and waits until you can hear it | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fappliance_finished.yaml) |
 | [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
 | [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
 | [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone over MQTT that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
@@ -96,6 +97,20 @@ which keeps the light on while there is motion, and a night mode helper are opti
 Written from scratch as a small replacement for
 [Closet, Pantry, and Cupboard Lighting](https://gist.github.com/Blackshome/5aac0fe94d23a71154aee5ba8d1375bc) by
 Blackshome. Use the original if you need colors, switches, separate night lights or a time or sun schedule.
+
+### Appliance Finished
+
+Runs your actions when a washing machine, dishwasher or dryer is finished, based on the power it uses. The message can
+wait until sleep mode is off, somebody is home and there is motion in a room where you can hear it. When the appliance
+starts again in the meantime, you only get the message for the new run. A restart of Home Assistant drops a waiting
+message.
+
+You need a sensor with the power of the appliance, for example from a smart plug. Sleep mode, presence, room sensors
+and a phone notification are optional.
+
+Written from scratch as a small replacement for
+[Appliance Notifications & Actions](https://gist.github.com/Blackshome/42586b567d243d432887cadf54e18906) by
+Blackshome. Use the original if you need a live countdown, energy costs, service reminders or a watchdog.
 
 ### Boolean Sensor to Switch Control
 
