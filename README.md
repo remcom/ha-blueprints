@@ -18,6 +18,7 @@ Assistant.
 | [Room Dimmer Control](blueprints/automation/room_dimmer_zha_hue.yaml) | Philips Hue dimmer on ZHA as the wall switch for the room lighting above | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_dimmer_zha_hue.yaml) |
 | [Garden Lights Auto Control](blueprints/automation/backyard-lights.yaml) | Garden light on lux level, with motion, sleep mode and curtain | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbackyard-lights.yaml) |
 | [Cover Schedule and Sun Shading](blueprints/automation/cover_schedule_shading.yaml) | Open and close a cover on light and time, with sun shading, sleep mode and window contact | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcover_schedule_shading.yaml) |
+| [Door Light](blueprints/automation/door_light.yaml) | Closet, pantry or shed light that follows the door, with a maximum time, dim warning, motion and night brightness | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdoor_light.yaml) |
 | [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
 | [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
 | [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone over MQTT that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
@@ -83,6 +84,18 @@ A small rewrite of
 [Cover Control Automation](https://github.com/hvorragend/ha-blueprints/blob/main/blueprints/automation/cover_control_automation.yaml)
 by hvorragend, with only the parts I use. It can take over the status helper of the original. Use the original if you
 need tilt, awnings, calendars or manual override handling.
+
+### Door Light
+
+Turns the light of a closet, pantry or shed on when the door opens and off when it closes. When the door stays open,
+the light dims as a warning and then goes off. A door sensor that drops out for a moment does not switch the light.
+
+You need a door sensor and a light; the warning and the brightness settings need a dimmable light. A motion sensor,
+which keeps the light on while there is motion, and a night mode helper are optional.
+
+Written from scratch as a small replacement for
+[Closet, Pantry, and Cupboard Lighting](https://gist.github.com/Blackshome/5aac0fe94d23a71154aee5ba8d1375bc) by
+Blackshome. Use the original if you need colors, switches, separate night lights or a time or sun schedule.
 
 ### Boolean Sensor to Switch Control
 

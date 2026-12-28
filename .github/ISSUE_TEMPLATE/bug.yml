@@ -10,6 +10,7 @@ body:
         - backyard-lights
         - colors
         - cover_schedule_shading
+        - door_light
         - gardenv3
         - lock
         - motion_switch_control

@@ -1,0 +1,255 @@
+blueprint:
+  name: Door Light
+  description: |
+    Turns on the light of a closet, pantry or shed when the door opens and turns it off when the door closes.
+
+    When the door stays open, the light goes off after a maximum time. It dims shortly before that as a warning. With a motion sensor the light stays on for as long as there is motion. At night the light can be less bright.
+
+    A sensor that drops out for a moment does not switch the light. After a restart of Home Assistant the light is matched to the door again.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/door_light.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    door_sensor:
+      name: Door Sensor
+      description: With more than one sensor, the light is on while any door is open.
+      selector:
+        entity:
+          domain: binary_sensor
+          multiple: true
+    light:
+      name: Light
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    light_settings:
+      name: Light Settings
+      icon: mdi:lightbulb-on-outline
+      input:
+        brightness:
+          name: Brightness
+          default: 100
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+        transition:
+          name: Transition
+          default: 1
+          selector:
+            number:
+              min: 0
+              max: 10
+              step: 0.5
+              unit_of_measurement: s
+        night_entity:
+          name: Night Mode (optional)
+          description: The light uses the night brightness when it comes on while this is on, for example your sleep mode.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - schedule
+              multiple: true
+        night_brightness:
+          name: Night Brightness
+          default: 20
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+    timer:
+      name: Automatic Switch-Off
+      icon: mdi:timer-outline
+      input:
+        max_on:
+          name: Maximum Time On
+          description: The light goes off after this time when the door stays open. Set it to 0 to keep the light on.
+          default:
+            minutes: 15
+          selector:
+            duration:
+        warning_time:
+          name: Warning Time
+          description: The light dims this long before it goes off. Close and open the door to restart the time. Set it to 0 for no warning.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 300
+              unit_of_measurement: s
+              mode: box
+        warning_level:
+          name: Warning Level
+          description: Brightness during the warning, as a percentage of the normal or night brightness.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 90
+              unit_of_measurement: "%"
+        motion_sensor:
+          name: Motion Sensor (optional)
+          description: While the door is open, motion turns the light on. The maximum time starts when the motion stops.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              device_class:
+                - motion
+                - occupancy
+                - presence
+              multiple: true
+
+# "restart" keeps the timer simple: a new event replaces the running one. An event that needs no action is stopped by
+# the condition below and leaves the running timer alone.
+mode: restart
+max_exceeded: silent
+
+variables:
+  doors: !input door_sensor
+  lights: !input light
+  motion: !input motion_sensor
+  night_entities: !input night_entity
+  day_brightness: !input brightness
+  night_brightness: !input night_brightness
+  max_on: !input max_on
+  warning_time: !input warning_time
+  warning_level: !input warning_level
+  brightness: "{{ night_brightness if night_entities | select('is_state', 'on') | list else day_brightness }}"
+  max_seconds: >-
+    {{ max_on.get('days', 0) * 86400 + max_on.get('hours', 0) * 3600 + max_on.get('minutes', 0) * 60
+    + max_on.get('seconds', 0) }}
+  warning_seconds: "{{ [warning_time, max_seconds] | min }}"
+  # What to do for this event: "on" (also restarts the timer), "off" or "none".
+  decision: >-
+    {% set open = doors | select('is_state', 'on') | list | count > 0 %}
+    {% set closed = doors | reject('is_state', 'off') | list | count == 0 %}
+    {% set running = this.attributes.current | default(0) > 0 %}
+    {% set fresh = trigger.id == 'started' or as_timestamp(now()) - as_timestamp(this.last_changed) < 300 %}
+    {% if trigger.id in ['opened', 'motion'] %}
+      {{ 'on' if open else 'none' }}
+    {% elif trigger.id == 'closed' %}
+      {{ 'none' if open else 'off' }}
+    {% elif open %}
+      {{ 'on' if fresh and not running else 'none' }}
+    {% elif closed %}
+      {{ 'off' if fresh or running else 'none' }}
+    {% else %}
+      none
+    {% endif %}
+
+triggers:
+  - trigger: state
+    entity_id: !input door_sensor
+    not_from:
+      - unavailable
+      - unknown
+    to: "on"
+    id: opened
+  - trigger: state
+    entity_id: !input door_sensor
+    not_from:
+      - unavailable
+      - unknown
+    to: "off"
+    id: closed
+  - trigger: state
+    entity_id: !input door_sensor
+    from:
+      - unavailable
+      - unknown
+    to:
+      - "on"
+      - "off"
+    id: recovered
+  - trigger: state
+    entity_id: !input motion_sensor
+    to: "on"
+    id: motion
+  - trigger: homeassistant
+    event: start
+    id: started
+  - trigger: event
+    event_type: automation_reloaded
+    id: reloaded
+
+conditions:
+  - condition: template
+    value_template: "{{ decision != 'none' }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ decision == 'off' }}"
+    then:
+      - action: light.turn_off
+        target:
+          entity_id: !input light
+        data:
+          transition: !input transition
+      - stop: The door is closed
+  - variables:
+      # Lights that are off, or still dimmed by the warning. A brightness set by hand is left alone.
+      to_turn_on: >-
+        {% set ns = namespace(found=[]) %}
+        {% for entity in lights %}
+          {% set current = state_attr(entity, 'brightness') | float(0) %}
+          {% set dimmed = namespace(value=false) %}
+          {% for level in [day_brightness, night_brightness] %}
+            {% set warning = [level * warning_level / 100, 1] | max * 2.55 %}
+            {% if warning_seconds > 0 and (current - warning) | abs < 3 %}
+              {% set dimmed.value = true %}
+            {% endif %}
+          {% endfor %}
+          {% if is_state(entity, 'off') or dimmed.value %}
+            {% set ns.found = ns.found + [entity] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.found }}
+  - if:
+      - condition: template
+        value_template: "{{ to_turn_on | count > 0 }}"
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: "{{ to_turn_on }}"
+        data:
+          brightness_pct: "{{ brightness }}"
+          transition: !input transition
+  - alias: Without a maximum time, wait for the door
+    if:
+      - condition: template
+        value_template: "{{ max_seconds == 0 }}"
+    then:
+      - wait_template: "{{ doors | reject('is_state', 'off') | list | count == 0 }}"
+      - stop: The door is closed
+  - alias: Wait until there is no motion
+    wait_template: "{{ motion | select('is_state', 'on') | list | count == 0 }}"
+  - delay:
+      seconds: "{{ max_seconds - warning_seconds }}"
+  - variables:
+      still_on: "{{ lights | select('is_state', 'on') | list }}"
+  - if:
+      - condition: template
+        value_template: "{{ warning_seconds > 0 and still_on | count > 0 }}"
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: "{{ still_on }}"
+        data:
+          brightness_pct: "{{ [brightness * warning_level / 100, 1] | max }}"
+          transition: !input transition
+      - delay:
+          seconds: "{{ warning_seconds }}"
+  - action: light.turn_off
+    target:
+      entity_id: !input light
+    data:
+      transition: !input transition
