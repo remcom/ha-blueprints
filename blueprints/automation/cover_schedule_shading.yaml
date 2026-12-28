@@ -1,0 +1,515 @@
+blueprint:
+  name: Cover Schedule and Sun Shading
+  description: |
+    Opens a cover in the morning and closes it in the evening on outdoor light, inside a time window with a latest time as fallback. Optional: sun shading on warm days, a sleep mode, a window contact that keeps the cover up while the window is open, and a force close switch.
+
+    The schedule opens once and closes once a day. A cover you move by hand stays where you put it until the next event: the latest opening or closing time, shading, sleep mode, the window or the force switch.
+
+    The state is kept in a text helper (maximum length 255). It is compatible with the status helper of Cover Control Automation, so you can switch between the two blueprints.
+
+    A slimmed down and rewritten version of [Cover Control Automation (CCA)](https://github.com/hvorragend/ha-blueprints/blob/main/blueprints/automation/cover_control_automation.yaml) by hvorragend. Use the original if you need tilt, awnings, calendars, partial ventilation or manual override handling.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/cover_schedule_shading.yaml
+  homeassistant:
+    min_version: 2025.4.0
+  input:
+    cover:
+      name: Cover
+      description: The cover to control. It must report its position.
+      selector:
+        entity:
+          domain: cover
+    state_helper:
+      name: State Helper
+      description: Text helper that remembers the state. Use a separate one for each cover.
+      selector:
+        entity:
+          domain: input_text
+    schedule:
+      name: Schedule
+      icon: mdi:clock-outline
+      input:
+        lux_sensor:
+          name: Outdoor Light Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: illuminance
+        lux_open:
+          name: Open Above
+          default: 12
+          selector:
+            number:
+              min: 0
+              max: 1000
+              unit_of_measurement: lx
+              mode: box
+        lux_close:
+          name: Close Below
+          default: 9
+          selector:
+            number:
+              min: 0
+              max: 1000
+              unit_of_measurement: lx
+              mode: box
+        open_early:
+          name: Earliest Opening On Workdays
+          default: 06:00:00
+          selector:
+            time:
+        open_early_free:
+          name: Earliest Opening On Free Days
+          default: 07:00:00
+          selector:
+            time:
+        open_late:
+          name: Latest Opening
+          description: The cover opens at this time, however dark it is.
+          default: 09:00:00
+          selector:
+            time:
+        close_early:
+          name: Earliest Closing
+          default: '16:00:00'
+          selector:
+            time:
+        close_late:
+          name: Latest Closing
+          description: The cover closes at this time, however light it is.
+          default: '22:00:00'
+          selector:
+            time:
+        workday_sensor:
+          name: Workday Sensor (Optional)
+          description: Off means a free day. Without a sensor every day is a workday.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+        catch_up:
+          name: Catch Up After A Restart
+          description: >
+            Do an opening or closing that was missed because Home Assistant was down or the cover was
+            unavailable. When off, the cover waits for the latest opening or closing time.
+          default: false
+          selector:
+            boolean:
+    sleep:
+      name: Sleep Mode
+      icon: mdi:sleep
+      input:
+        sleep_mode:
+          name: Sleep Mode
+          description: The cover closes when this turns on.
+          selector:
+            entity:
+              domain: input_boolean
+        open_while_asleep:
+          name: Morning Opening During Sleep Mode
+          description: When off, a cover that is due to open waits until sleep mode ends.
+          default: false
+          selector:
+            boolean:
+        open_after_sleep:
+          name: Open When Sleep Mode Ends
+          description: Only during the day, so after the morning opening and before the evening closing.
+          default: true
+          selector:
+            boolean:
+    overrides:
+      name: Window And Force Close
+      icon: mdi:window-open-variant
+      collapsed: true
+      input:
+        window_sensor:
+          name: Window Contact (Optional)
+          description: While the window is open the cover goes up, and it does not close or shade.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+        force_close:
+          name: Force Close (Optional)
+          description: While this is on the cover stays closed, even with an open window.
+          default: []
+          selector:
+            entity:
+              domain: input_boolean
+    shading:
+      name: Sun Shading
+      description: Used only when a weather entity is chosen.
+      icon: mdi:sun-angle
+      collapsed: true
+      input:
+        weather:
+          name: Weather (Optional)
+          description: Weather entity with a daily forecast.
+          default: []
+          selector:
+            entity:
+              domain: weather
+        shading_position:
+          name: Shading Position
+          default: 25
+          selector:
+            number:
+              min: 0
+              max: 100
+              unit_of_measurement: '%'
+        shading_temperature:
+          name: Forecast Above
+          description: Shade only when today's forecast maximum is above this temperature.
+          default: 24
+          selector:
+            number:
+              min: 0
+              max: 45
+              step: 0.5
+              unit_of_measurement: °C
+        shading_weather:
+          name: Forecast Conditions
+          default:
+            - sunny
+            - partlycloudy
+          selector:
+            select:
+              multiple: true
+              options:
+                - sunny
+                - partlycloudy
+                - cloudy
+                - windy
+        azimuth_start:
+          name: Sun Azimuth From
+          default: 95
+          selector:
+            number:
+              min: 0
+              max: 360
+              unit_of_measurement: °
+        azimuth_end:
+          name: Sun Azimuth To
+          default: 265
+          selector:
+            number:
+              min: 0
+              max: 360
+              unit_of_measurement: °
+        elevation_min:
+          name: Sun Elevation Above
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 90
+              unit_of_measurement: °
+        sun_level_sensor:
+          name: Sun Intensity Sensor (Optional)
+          description: Shading starts only after this sensor has had the state below for 5 minutes.
+          default: []
+          selector:
+            entity:
+              domain:
+                - sensor
+                - binary_sensor
+        sun_level_state:
+          name: Sun Intensity State
+          default: high
+          selector:
+            text:
+
+mode: queued
+max: 10
+
+trace:
+  stored_traces: 20
+
+trigger_variables:
+  weather_input: !input weather
+  level_input: !input sun_level_sensor
+  weather_id: "{{ weather_input if weather_input is string else '' }}"
+  level_id: "{{ level_input if level_input is string else '' }}"
+  level_state: !input sun_level_state
+  azimuth_start: !input azimuth_start
+  azimuth_end: !input azimuth_end
+  elevation_min: !input elevation_min
+
+variables:
+  cover_id: !input cover
+  helper_id: !input state_helper
+  lux_id: !input lux_sensor
+  lux_open: !input lux_open
+  lux_close: !input lux_close
+  open_early: !input open_early
+  open_early_free: !input open_early_free
+  open_late: !input open_late
+  close_early: !input close_early
+  close_late: !input close_late
+  workday_input: !input workday_sensor
+  sleep_id: !input sleep_mode
+  open_while_asleep: !input open_while_asleep
+  open_after_sleep: !input open_after_sleep
+  window_input: !input window_sensor
+  window_id: "{{ window_input if window_input is string else '' }}"
+  force_input: !input force_close
+  force_id: "{{ force_input if force_input is string else '' }}"
+  shading_position: !input shading_position
+  shading_temperature: !input shading_temperature
+  shading_weather: !input shading_weather
+  # A run without a trigger is the Run button, which does a catch up
+  trigger_id: "{{ trigger.id | default('catch_up', true) if trigger is defined and trigger else 'catch_up' }}"
+
+triggers:
+  - trigger: time
+    at:
+      - !input open_early
+      - !input open_early_free
+      - !input close_early
+    id: schedule
+  - trigger: numeric_state
+    entity_id: !input lux_sensor
+    above: !input lux_open
+    for:
+      seconds: 30
+    id: schedule
+  - trigger: numeric_state
+    entity_id: !input lux_sensor
+    below: !input lux_close
+    for:
+      seconds: 30
+    id: schedule
+  - trigger: time
+    at:
+      - !input open_late
+      - !input close_late
+    id: schedule_late
+  - trigger: homeassistant
+    event: start
+    id: catch_up
+    enabled: !input catch_up
+  - trigger: state
+    entity_id: !input cover
+    from:
+      - unavailable
+      - unknown
+    not_to:
+      - unavailable
+      - unknown
+    for:
+      seconds: 30
+    id: catch_up
+    enabled: !input catch_up
+  - trigger: state
+    entity_id: !input sleep_mode
+    from: 'off'
+    to: 'on'
+    id: sleep_on
+  - trigger: state
+    entity_id: !input sleep_mode
+    from: 'on'
+    to: 'off'
+    id: sleep_off
+  - trigger: state
+    entity_id: !input window_sensor
+    to: 'on'
+    for:
+      seconds: 8
+    id: window_opened
+  - trigger: state
+    entity_id: !input window_sensor
+    to: 'off'
+    for:
+      seconds: 8
+    id: window_closed
+  - trigger: state
+    entity_id: !input force_close
+    from: 'off'
+    to: 'on'
+    id: force_on
+  - trigger: state
+    entity_id: !input force_close
+    from: 'on'
+    to: 'off'
+    id: force_off
+  - alias: The sun shines on the window
+    trigger: template
+    value_template: >-
+      {{ azimuth_start < state_attr('sun.sun', 'azimuth') | float(-1) < azimuth_end
+         and state_attr('sun.sun', 'elevation') | float(-90) > elevation_min
+         and (level_id == '' or is_state(level_id, level_state)) }}
+    for:
+      minutes: 5
+    id: shading
+    enabled: "{{ weather_id != '' }}"
+  - alias: The sun has left the window
+    trigger: template
+    value_template: >-
+      {{ state_attr('sun.sun', 'azimuth') is number
+         and not (azimuth_start < state_attr('sun.sun', 'azimuth') < azimuth_end
+                  and state_attr('sun.sun', 'elevation') > elevation_min) }}
+    for:
+      minutes: 5
+    id: shading
+    enabled: "{{ weather_id != '' }}"
+  - trigger: state
+    entity_id: !input weather
+    to: null
+    for:
+      minutes: 5
+    id: shading
+    enabled: "{{ weather_id != '' }}"
+
+conditions: []
+
+actions:
+  - alias: After a restart, give the cover and the light sensor time to come back
+    if:
+      - condition: template
+        value_template: "{{ trigger_id == 'catch_up' }}"
+    then:
+      - wait_template: "{{ has_value(cover_id) and has_value(lux_id) }}"
+        timeout:
+          minutes: 5
+  - alias: Stop when the cover or the helper is unavailable
+    condition: template
+    value_template: "{{ has_value(cover_id) and states(helper_id) != 'unavailable' }}"
+
+  - alias: What do we know
+    variables:
+      memory: '{{ states(helper_id) | from_json(default={}) }}'
+      scheduled_open: "{{ memory.bas | default('cls' if is_state(cover_id, 'closed') else 'opn') == 'opn' }}"
+      shaded: '{{ memory.shd | default(0) | int(0) == 1 }}'
+      # A contact without a state counts as it was last seen
+      window_open: >-
+        {{ window_id != '' and (is_state(window_id, 'on')
+           or (not has_value(window_id) and memory.win | default('cls') == 'opn')) }}
+      asleep: "{{ is_state(sleep_id, 'on') }}"
+      forced: "{{ force_id != '' and is_state(force_id, 'on') }}"
+      free_day: '{{ workday_input is string and is_state(workday_input, ''off'') }}'
+      open_from: '{{ open_early_free if free_day else open_early }}'
+      lux: '{{ states(lux_id) | float(none) }}'
+      open_due: >-
+        {{ today_at(open_from) <= now() < today_at(close_early)
+           and (now() >= today_at(open_late) or (lux is not none and lux > lux_open)) }}
+      close_due: >-
+        {{ now() >= today_at(close_early)
+           and (now() >= today_at(close_late) or (lux is not none and lux < lux_close)) }}
+      daytime: '{{ today_at(open_from) <= now() < today_at(close_late) }}'
+      sun_on_window: >-
+        {{ weather_id != ''
+           and azimuth_start < state_attr('sun.sun', 'azimuth') | float(-1) < azimuth_end
+           and state_attr('sun.sun', 'elevation') | float(-90) > elevation_min }}
+
+  - alias: What happened
+    variables:
+      event: >-
+        {% if trigger_id in ['schedule', 'schedule_late', 'catch_up'] %}
+          {% if open_due and (not scheduled_open or trigger_id == 'schedule_late') %}open
+          {% elif close_due and (scheduled_open or trigger_id == 'schedule_late') %}close
+          {% elif trigger_id == 'catch_up' and shaded and not sun_on_window %}shading_end
+          {% elif trigger_id == 'catch_up' and memory.win | default('cls') == 'opn' and not window_open %}window_closed
+          {% else %}none{% endif %}
+        {% elif trigger_id == 'shading' %}
+          {% if shaded and not sun_on_window %}shading_end
+          {% elif shaded and states(weather_id) not in shading_weather %}shading_check
+          {% elif not shaded and scheduled_open and sun_on_window %}shading_start
+          {% else %}none{% endif %}
+        {% elif trigger_id == 'window_opened' and memory.win | default('cls') == 'opn'
+             and trigger.from_state.state in ['unavailable', 'unknown'] %}none
+        {% elif trigger_id == 'window_closed' and memory.win | default('cls') != 'opn' %}none
+        {% else %}{{ trigger_id }}{% endif %}
+  - alias: Stop when there is nothing to do
+    condition: template
+    value_template: "{{ event != 'none' }}"
+
+  - alias: Is it warm and sunny enough for shading
+    if:
+      - condition: template
+        value_template: >-
+          {{ event == 'shading_check'
+             or (event in ['open', 'shading_start'] and sun_on_window
+                 and (level_id == '' or is_state(level_id, level_state))) }}
+    then:
+      - action: weather.get_forecasts
+        target:
+          entity_id: !input weather
+        data:
+          type: daily
+        response_variable: forecasts
+        continue_on_error: true
+  - variables:
+      today: '{{ ((forecasts | default({}, true)).get(weather_id, {}).forecast | default([], true) | first) | default({}, true) }}'
+      forecast_known: '{{ today.temperature is defined and today.temperature is number }}'
+      forecast_ok: >-
+        {{ forecast_known and today.temperature > shading_temperature
+           and today.condition | default('') in shading_weather }}
+  - alias: Stop when the forecast gives no reason to start or end the shading
+    condition: template
+    value_template: >-
+      {{ not (event == 'shading_start' and not forecast_ok)
+         and not (event == 'shading_check' and (forecast_ok or not forecast_known)) }}
+
+  - alias: Decide
+    variables:
+      new_open: "{{ true if event == 'open' else false if event == 'close' else scheduled_open }}"
+      new_shaded: >-
+        {{ (shaded or forecast_ok) if event == 'open'
+           else true if event == 'shading_start'
+           else false if event in ['close', 'shading_check', 'shading_end']
+           else shaded }}
+      # Where the cover belongs when nothing overrules it
+      background: >-
+        {{ 'open' if window_open
+           else 'closed' if asleep or not new_open
+           else 'shaded' if new_shaded
+           else 'open' }}
+      target: >-
+        {% if event == 'force_on' %}closed
+        {% elif forced %}{{ 'closed' if event in ['close', 'sleep_on', 'window_closed'] and background == 'closed' else 'keep' }}
+        {% elif event == 'open' and window_open %}open
+        {% elif event == 'open' and asleep %}{{ 'open' if open_while_asleep and not new_shaded else 'keep' }}
+        {% elif event in ['close', 'sleep_on'] and window_open %}keep
+        {% elif event in ['force_off', 'shading_start', 'shading_check', 'shading_end'] and asleep %}keep
+        {% elif event in ['shading_check', 'shading_end'] and not daytime %}keep
+        {% elif event == 'sleep_off' and background == 'open' and not window_open and not open_after_sleep %}keep
+        {% else %}{{ background }}{% endif %}
+      position: "{{ {'open': 100, 'closed': 0, 'shaded': shading_position | int}.get(target, -1) }}"
+
+  - alias: Remember it
+    action: input_text.set_value
+    target:
+      entity_id: !input state_helper
+    data:
+      value: >-
+        {{ {'bas': 'opn' if new_open else 'cls', 'shd': new_shaded | int,
+            'win': 'opn' if window_open else 'cls',
+            'v': 6, 't': now() | as_timestamp | int} | to_json }}
+
+  - alias: Stop when the cover is already there
+    condition: template
+    value_template: >-
+      {{ position >= 0
+         and (state_attr(cover_id, 'current_position') | int(-1) != position
+              or states(cover_id) in ['opening', 'closing']) }}
+  - alias: Do not start all covers at the same moment
+    delay:
+      seconds: "{{ 0 if event == 'force_on' else range(0, 6) | random }}"
+  - alias: Move the cover
+    choose:
+      - conditions: '{{ position == 100 }}'
+        sequence:
+          - action: cover.open_cover
+            target:
+              entity_id: !input cover
+      - conditions: '{{ position == 0 }}'
+        sequence:
+          - action: cover.close_cover
+            target:
+              entity_id: !input cover
+    default:
+      - action: cover.set_cover_position
+        target:
+          entity_id: !input cover
+        data:
+          position: '{{ position }}'

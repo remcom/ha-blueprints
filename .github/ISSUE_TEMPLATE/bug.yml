@@ -9,6 +9,7 @@ body:
       options:
         - backyard-lights
         - colors
+        - cover_schedule_shading
         - gardenv3
         - lock
         - motion_switch_control

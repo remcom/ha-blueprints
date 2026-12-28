@@ -9,7 +9,7 @@ My personal [Home Assistant](https://www.home-assistant.io) blueprints for autom
 > somebody else. They are only tested with my devices and can change whenever my setup does, so read a blueprint
 > before you use or update it, and expect to adapt it to your own home.
 
-The blueprints need Home Assistant 2024.10 or newer. "Language" is the language of the blueprint's own texts in Home
+The blueprints need Home Assistant 2024.10 or newer (Cover Schedule and Sun Shading: 2025.4). "Language" is the language of the blueprint's own texts in Home
 Assistant.
 
 | Blueprint | What it does | Type | Language | Import |
@@ -17,6 +17,7 @@ Assistant.
 | [Room Motion Adaptive Lighting](blueprints/automation/room_motion_adaptive_lighting.yaml) | Motion lighting for up to 10 lights that follows a brightness and color temperature sensor | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_motion_adaptive_lighting.yaml) |
 | [Room Dimmer Control](blueprints/automation/room_dimmer_zha_hue.yaml) | Philips Hue dimmer on ZHA as the wall switch for the room lighting above | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_dimmer_zha_hue.yaml) |
 | [Garden Lights Auto Control](blueprints/automation/backyard-lights.yaml) | Garden light on lux level, with motion, sleep mode and curtain | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbackyard-lights.yaml) |
+| [Cover Schedule and Sun Shading](blueprints/automation/cover_schedule_shading.yaml) | Open and close a cover on light and time, with sun shading, sleep mode and window contact | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcover_schedule_shading.yaml) |
 | [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
 | [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
 | [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone over MQTT that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
@@ -68,6 +69,20 @@ the dark, the light only comes on with motion. When the lux sensor fails, the po
 
 You need a light, a lux sensor, a motion sensor and an `input_boolean` for sleep mode. A cover and an
 `input_boolean` for manual override are optional.
+
+### Cover Schedule and Sun Shading
+
+Opens a cover when it gets light and closes it when it gets dark, between an earliest and a latest time. The cover
+closes in sleep mode. Optional: shading on warm sunny days, a window contact that keeps the cover up, a force close
+switch, and catching up after a restart.
+
+You need a cover that reports its position, a lux sensor, an `input_boolean` for sleep mode and an `input_text`
+helper for each cover. Shading also needs a weather entity with a daily forecast.
+
+A small rewrite of
+[Cover Control Automation](https://github.com/hvorragend/ha-blueprints/blob/main/blueprints/automation/cover_control_automation.yaml)
+by hvorragend, with only the parts I use. It can take over the status helper of the original. Use the original if you
+need tilt, awnings, calendars or manual override handling.
 
 ### Boolean Sensor to Switch Control
 
@@ -135,3 +150,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Report a problem in the
 
 [MIT](LICENSE), except for the parts of `ring_keypad_alarmo.yaml` that come from
 [ImSorryButWho/HomeAssistantNotes](https://github.com/ImSorryButWho/HomeAssistantNotes), which has no license.
+`cover_schedule_shading.yaml` is derived from
+[hvorragend/ha-blueprints](https://github.com/hvorragend/ha-blueprints), which asks for attribution and a link to the
+original.
