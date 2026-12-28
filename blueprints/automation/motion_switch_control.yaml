@@ -164,5 +164,3 @@ actions:
               entity_id: !input target_switch
 
 mode: restart
-
-max_exceeded: silent

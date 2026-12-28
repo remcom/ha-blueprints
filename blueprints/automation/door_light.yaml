@@ -110,7 +110,6 @@ blueprint:
 # "restart" keeps the timer simple: a new event replaces the running one. An event that needs no action is stopped by
 # the condition below and leaves the running timer alone.
 mode: restart
-max_exceeded: silent
 
 variables:
   doors: !input door_sensor
