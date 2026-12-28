@@ -2,8 +2,15 @@
 
 [![Validate](https://github.com/remcom/ha-blueprints/actions/workflows/validate.yml/badge.svg)](https://github.com/remcom/ha-blueprints/actions/workflows/validate.yml)
 
-My personal [Home Assistant](https://www.home-assistant.io) blueprints for automations and scripts. They need Home
-Assistant 2024.10 or newer. "Language" is the language of the blueprint's own texts in Home Assistant.
+My personal [Home Assistant](https://www.home-assistant.io) blueprints for automations and scripts.
+
+> [!NOTE]
+> I made these blueprints for my own setup. They are here so I can track changes, and because they might help
+> somebody else. They are only tested with my devices and can change whenever my setup does, so read a blueprint
+> before you use or update it, and expect to adapt it to your own home.
+
+The blueprints need Home Assistant 2024.10 or newer. "Language" is the language of the blueprint's own texts in Home
+Assistant.
 
 | Blueprint | What it does | Type | Language | Import |
 |-----------|--------------|------|----------|--------|
