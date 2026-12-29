@@ -1,10 +1,10 @@
 blueprint:
-  name: Slimme sproeizone (MQTT cyclische irrigatie)
+  name: Slimme sproeizone (Sonoff SWV op ZHA)
   author: Claude (Cowork)
   homeassistant:
     min_version: 2024.10.0
   description: |
-    Stuurt één cyclische irrigatieklep (Tuya/Zigbee2MQTT, commando "cyclic_timed_irrigation") aan op vaste tijden via mqtt.publish. Het apparaat handelt de sproeiduur zelf af — de blueprint stuurt alleen het startcommando met de berekende duur.
+    Stuurt één waterklep (Sonoff SWV op ZHA) aan op vaste tijden. De klep krijgt bij het openen de berekende duur mee, telt zelf af en sluit zelf — ook als Home Assistant of het Zigbee-netwerk ondertussen uitvalt. Alleen als de klep ruim na die tijd nog niet dicht is, stuurt de blueprint als reserve een sluitcommando.
     Houdt rekening met:
       • Vaste starttijd(en) en gekozen weekdagen.
       • Een globale aan/uit-schakelaar (input_boolean) om al het sproeien te pauzeren.
@@ -15,7 +15,7 @@ blueprint:
         (een dagmax-sensor of de dagvoorspelling van de weer-entiteit),
         met een maximum-cap.
 
-    Maak per zone één automatisering op basis van deze blueprint. Alle sensoren behalve het MQTT-topic zijn optioneel — laat een veld leeg om die controle over te slaan.
+    Maak per zone één automatisering op basis van deze blueprint. Alle sensoren zijn optioneel — laat een veld leeg om die controle over te slaan.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/gardenv3.yaml
   input:
@@ -24,14 +24,18 @@ blueprint:
       icon: mdi:sprinkler-variant
       collapsed: false
       input:
-        device_topic:
-          name: MQTT set-topic
+        valve:
+          name: Waterklep
           description: >
-            Het MQTT-topic waar het startcommando naartoe gaat, bijv. "zigbee2mqtt/Sproeier voortuin/set".
+            De schakelaar van de klep (Sonoff SWV op ZHA), niet de schakelaar voor automatisch sluiten bij
+            watertekort. Andere kleppen kunnen de tijd anders tellen; test die eerst met een korte duur.
           selector:
-            text:
-              multiline: false
+            entity:
+              filter:
+                - integration: zha
+                  domain: switch
               multiple: false
+              reorder: false
         start_time:
           name: Starttijd
           description: Tijdstip waarop deze zone start.
@@ -86,8 +90,7 @@ blueprint:
         base_duration:
           name: Basisduur (minuten)
           description: >
-            Sproeiduur bij de referentietemperatuur hieronder. Wordt omgerekend naar seconden in het veld
-            "irrigation_duration".
+            Sproeiduur bij de referentietemperatuur hieronder.
           default: 15
           selector:
             number:
@@ -97,7 +100,7 @@ blueprint:
               unit_of_measurement: min
               mode: box
         total_number:
-          name: Aantal cycli (total_number)
+          name: Aantal cycli
           description: Hoe vaak de cyclus herhaald wordt per start.
           default: 1
           selector:
@@ -108,7 +111,7 @@ blueprint:
               mode: box
         irrigation_interval:
           name: Interval tussen cycli (seconden)
-          description: Wachttijd tussen cycli; gaat mee in de payload.
+          description: Wachttijd tussen cycli.
           default: 60
           selector:
             number:
@@ -302,13 +305,33 @@ blueprint:
               step: 0.5
               unit_of_measurement: mm
               mode: box
+    meldingen:
+      name: Meldingen
+      icon: mdi:bell-alert
+      collapsed: true
+      input:
+        alert_actions:
+          name: Acties bij een probleem (optioneel)
+          description: >
+            Wordt uitgevoerd als de klep niet opent of niet op tijd sluit. De variabelen alert_title en
+            alert_message zijn te gebruiken in sjablonen.
+          default: []
+          selector:
+            action: {}
 
 mode: single
 
 max_exceeded: silent
 
+trigger_variables:
+  t_start: !input start_time
+  t_second: !input second_start_time
+
 variables:
-  device_topic: !input device_topic
+  valve: !input valve
+  valve_ieee: >-
+    {{ (device_attr(valve, 'identifiers') or []) | selectattr(0, 'eq', 'zha') | map(attribute=1) | first
+    | default('') }}
   enable_id: !input enable_boolean
   temp_id: !input temperature_sensor
   weather_id: !input weather_entity
@@ -340,6 +363,7 @@ triggers:
     at: !input start_time
   - trigger: time
     at: !input second_start_time
+    enabled: '{{ t_second != t_start }}'
 
 conditions:
   - condition: time
@@ -399,18 +423,65 @@ actions:
         | float(0)) %} {{ [ (base_minutes | float(1)) + extra, (max_minutes | float(60)) ] | min | round(1)
         }}
       irrigation_duration: '{{ (run_minutes | float(1) * 60) | int }}'
-  - alias: Start cyclische irrigatie via MQTT
-    action: mqtt.publish
-    data:
-      topic: '{{ device_topic }}'
-      payload: |-
-        {{
-          {
-            "cyclic_timed_irrigation": {
-              "current_count": 0,
-              "total_number": total_number | int,
-              "irrigation_duration": irrigation_duration | int,
-              "irrigation_interval": irrigation_interval | int
-            }
-          } | to_json
-        }}
+  - alias: Sproei het ingestelde aantal keren
+    repeat:
+      count: !input total_number
+      sequence:
+        - alias: Open de klep met een tijd, de klep sluit zelf (On With Timed Off, on_time in seconden)
+          action: zha.issue_zigbee_cluster_command
+          continue_on_error: true
+          data:
+            ieee: '{{ valve_ieee }}'
+            endpoint_id: 1
+            cluster_id: 6
+            cluster_type: in
+            command: 66
+            command_type: server
+            params:
+              on_off_control: 0
+              on_time: '{{ irrigation_duration | int }}'
+              off_wait_time: 0
+        - alias: Wacht tot de klep open meldt
+          wait_template: "{{ is_state(valve, 'on') }}"
+          timeout:
+            seconds: 30
+          continue_on_timeout: true
+        - alias: Stop als de klep niet opent
+          if:
+            - '{{ not wait.completed }}'
+          then:
+            - variables:
+                alert_title: Sproeier opent niet
+                alert_message: >-
+                  {{ state_attr(valve, 'friendly_name') or valve }} heeft niet gemeld dat hij open is. Status:
+                  {{ states(valve) }}.
+            - sequence: !input alert_actions
+            - stop: De klep heeft niet gemeld dat hij open is
+              error: true
+        - alias: Wacht tot de klep zichzelf sluit
+          wait_template: "{{ is_state(valve, 'off') }}"
+          timeout:
+            seconds: '{{ irrigation_duration | int + 60 }}'
+          continue_on_timeout: true
+        - alias: Reserve, sluit de klep alsnog
+          if:
+            - '{{ not wait.completed }}'
+          then:
+            - action: switch.turn_off
+              continue_on_error: true
+              target:
+                entity_id: !input valve
+            - variables:
+                alert_title: Sproeier sluit niet
+                alert_message: >-
+                  {{ state_attr(valve, 'friendly_name') or valve }} was een minuut na de sproeitijd nog niet
+                  dicht. Er is een sluitcommando gestuurd. Controleer de klep.
+            - sequence: !input alert_actions
+            - stop: De klep sloot niet op tijd
+              error: true
+        - alias: Wacht tot de volgende cyclus
+          if:
+            - '{{ repeat.index < total_number | int }}'
+          then:
+            - delay:
+                seconds: !input irrigation_interval
