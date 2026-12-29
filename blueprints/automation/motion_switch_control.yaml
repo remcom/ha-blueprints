@@ -99,8 +99,18 @@ blueprint:
         duration:
           enable_second: true
     additional_conditions:
-      name: Additional Conditions (optional)
-      description: Extra conditions that must be true for the automation to run
+      name: Conditions for turning on (optional)
+      description: >
+        Extra conditions that must be true before the switch is turned on or toggled, for example only when
+        it is dark. They do not hold back turning off.
+      default: []
+      selector:
+        condition: {}
+    off_conditions:
+      name: Conditions for turning off (optional)
+      description: >
+        Extra conditions that must be true before the switch is turned off. Do not use anything here that can
+        change while the light is on, such as darkness, or the light stays on.
       default: []
       selector:
         condition: {}
@@ -126,10 +136,6 @@ triggers:
     event: start
     id: startup
 
-conditions:
-  - condition: and
-    conditions: !input additional_conditions
-
 actions:
   - variables:
       wanted: >-
@@ -143,6 +149,8 @@ actions:
           - condition: template
             value_template: >
               {{ wanted == 'turn_on' and not (is_startup and is_state(target_entity, 'on')) }}
+          - condition: and
+            conditions: !input additional_conditions
         sequence:
           - action: homeassistant.turn_on
             target:
@@ -151,6 +159,8 @@ actions:
           - condition: template
             value_template: >
               {{ wanted == 'turn_off' and not (is_startup and is_state(target_entity, 'off')) }}
+          - condition: and
+            conditions: !input off_conditions
         sequence:
           - action: homeassistant.turn_off
             target:
@@ -158,6 +168,8 @@ actions:
       - conditions:
           - condition: template
             value_template: "{{ wanted == 'toggle' and not is_startup }}"
+          - condition: and
+            conditions: !input additional_conditions
         sequence:
           - action: homeassistant.toggle
             target:
