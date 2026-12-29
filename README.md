@@ -22,7 +22,7 @@ Assistant.
 | [Appliance Finished](blueprints/automation/appliance_finished.yaml) | Tells you when a washing machine or dishwasher is finished, and waits until you can hear it | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fappliance_finished.yaml) |
 | [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
 | [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
-| [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone over MQTT that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
+| [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone (Sonoff SWV valve on ZHA) that adapts to temperature, rain and frost | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
 | [Robotgrasmaaier](blueprints/automation/mower.yaml) | Robot mower schedule with rain detection and drying time | Automation | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmower.yaml) |
 | [Door Lock Control Script](blueprints/script/lock.yaml) | Lock or unlock a door and check that it really happened | Script | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fscript%2Flock.yaml) |
 | [Cool Color Scheme Lighting Script](blueprints/script/colors.yaml) | Random colors from one of 33 color schemes on up to 10 lights | Script | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fscript%2Fcolors.yaml) |
@@ -39,7 +39,8 @@ To update, choose **Re-import blueprint** in the menu of the blueprint. Your aut
 ### Room Motion Adaptive Lighting
 
 Switches the lights of a room on motion and keeps them at the wanted brightness and color temperature. Each light
-has its own maximum, its own brightness for sleep mode, and can stay on while it is dark.
+has its own maximum, its own brightness for sleep mode, and can stay on while it is dark. When the motion sensor drops
+out, the lights stay as they are.
 
 You need:
 
@@ -58,11 +59,12 @@ Hue dimmers RWL021 and RWL022 on ZHA, and only changes those helpers, never the 
 
 | Button | Short press | Hold |
 |--------|-------------|------|
-| On | Auto when there is motion, otherwise manual at the "on" level | Manual at the bright level |
+| On | Auto when there is motion, otherwise (or when auto keeps the light off) manual at the "on" level | Manual at the bright level |
 | Up / Down | Manual, one step brighter or dimmer | Dim smoothly until released |
 | Off | Off | Off, plus your own extra actions |
 
-The room returns to auto when there has been no motion for a while (15 minutes by default).
+A double press on On runs your own actions, such as a scene, or returns a disabled room to auto. The room returns to
+auto when there has been no motion for a while (15 minutes by default).
 
 ### Garden Lights Auto Control
 
@@ -115,7 +117,7 @@ Blackshome. Use the original if you need a live countdown, energy costs, service
 ### Boolean Sensor to Switch Control
 
 Turns a switch, light or `input_boolean` on, off or over when a sensor turns on or off. Each direction has its own
-action and delay, and you can add conditions. After a restart of Home Assistant the switch is matched to the sensor.
+action and delay, and there are separate conditions for turning on and turning off. After a restart of Home Assistant the switch is matched to the sensor.
 
 ### Ring Keypad for Alarmo
 
@@ -132,24 +134,28 @@ by ImSorryButWho.
 
 ### Slimme sproeizone
 
-Starts an irrigation valve that supports the `cyclic_timed_irrigation` command (Tuya, through Zigbee2MQTT) at one or
-two fixed times a day. The valve itself keeps track of the duration. Watering takes longer when a hot day is
-forecast, and is skipped in frost or rain. Create one automation for each zone.
+Opens a Sonoff SWV water valve on ZHA at one or two fixed times a day. The valve gets the duration along with the
+open command, counts down by itself and closes by itself, also when Home Assistant or the Zigbee network fails in the
+meantime. Watering takes longer when a hot day is forecast, and is skipped in frost or rain. Optional: actions when the
+valve does not open or close in time. Create one automation for each zone.
 
-You need the MQTT integration and the topic of the valve, for example `zigbee2mqtt/Sprinkler/set`. All sensors are
-optional.
+You need the ZHA integration and the switch of the valve. All sensors are optional. Other valves may count the time in
+tenths of a second instead of seconds, so test those with a short duration first.
 
 ### Robotgrasmaaier
 
 Starts a robot mower on fixed days. When it rains, it waits until the grass has had time to dry and then tries again
-until the end of the time window. It mows at most once a day and has a maximum per week.
+until the end of the time window. When it starts to rain during mowing, the mower goes back to the dock and tries again
+later. It mows at most once a day and has a maximum per week. You can get a message when it is finished, has an error or
+is stuck.
 
 You need:
 
 - a `lawn_mower` entity;
 - a rain sensor (`binary_sensor`) and a sensor with the rainfall in mm;
 - an `input_number` from 0 to 7 with step 1, to count the runs of this week;
-- an `input_boolean` to skip today.
+- an `input_boolean` to skip today;
+- optionally a sensor with the mowing progress in percent, so that going back to charge does not count as finished.
 
 ### Door Lock Control Script
 
@@ -167,7 +173,9 @@ data:
   scheme: ocean_depths
 ```
 
-The script editor lists all schemes.
+The script editor lists all schemes. Optional: pause Room Motion Adaptive Lighting so that it does not take the lights
+back, move the colors around, and stop after a while. The script keeps running with one of the last two, so start it
+with `script.turn_on` if other steps must not wait for it.
 
 ## Contributing
 
