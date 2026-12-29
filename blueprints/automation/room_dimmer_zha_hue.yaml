@@ -11,7 +11,7 @@ blueprint:
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_dimmer_zha_hue.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.12.0
   input:
     devices:
       name: Devices
@@ -29,6 +29,36 @@ blueprint:
                 - integration: zha
                   manufacturer: Philips
                   model: RWL021
+              multiple: false
+        up_button:
+          name: Dim up button
+          description: The Dim up button entity of the same dimmer.
+          selector:
+            entity:
+              filter:
+                - integration: zha
+                  domain: event
+                  device_class: button
+              multiple: false
+        down_button:
+          name: Dim down button
+          description: The Dim down button entity of the same dimmer.
+          selector:
+            entity:
+              filter:
+                - integration: zha
+                  domain: event
+                  device_class: button
+              multiple: false
+        off_button:
+          name: Off button
+          description: The Off button entity of the same dimmer. On the RWL022 this is the Hue button.
+          selector:
+            entity:
+              filter:
+                - integration: zha
+                  domain: event
+                  device_class: button
               multiple: false
         mode_select:
           name: Room mode helper
@@ -80,7 +110,7 @@ blueprint:
               mode: slider
         ramp_step:
           name: Step per ramp tick while holding (%)
-          description: One tick every 0.4 seconds.
+          description: One tick every 0.4 seconds, for at most 30 seconds.
           default: 5
           selector:
             number:
@@ -149,6 +179,8 @@ trigger_variables:
   t_motion: !input motion_sensor
   t_delay: !input reset_delay
 
+# On stays on zha_event: its button entity reports both halves of a double press as single presses, so a double press
+# would also run the short press.
 triggers:
   - trigger: event
     id: on_short
@@ -168,42 +200,36 @@ triggers:
     event_data:
       device_id: !input remote
       command: on_double_press
-  - trigger: event
+  - trigger: button.pressed
     id: up_short
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: up_short_release
-  - trigger: event
+    target:
+      entity_id: !input up_button
+  - trigger: button.held
     id: up_hold
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: up_hold
-  - trigger: event
+    target:
+      entity_id: !input up_button
+    options:
+      interval:
+        milliseconds: 400
+  - trigger: button.pressed
     id: down_short
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: down_short_release
-  - trigger: event
+    target:
+      entity_id: !input down_button
+  - trigger: button.held
     id: down_hold
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: down_hold
-  - trigger: event
+    target:
+      entity_id: !input down_button
+    options:
+      interval:
+        milliseconds: 400
+  - trigger: button.pressed
     id: off_short
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: off_short_release
-  - trigger: event
+    target:
+      entity_id: !input off_button
+  - trigger: button.held
     id: off_hold
-    event_type: zha_event
-    event_data:
-      device_id: !input remote
-      command: off_hold
+    target:
+      entity_id: !input off_button
   - trigger: state
     id: reset_motion
     entity_id: !input motion_sensor
@@ -235,19 +261,12 @@ conditions:
           - condition: state
             entity_id: !input mode_select
             state: disabled
-  - alias: Off hold counts once
-    condition: template
-    value_template: |-
-      {{ trigger.id | default('') != 'off_hold'
-         or (trigger.event.data.args.duration | default(0) | int(0)) <= 8
-         or not is_state(mode_entity, 'off') }}
 
 variables:
   mode_entity: !input mode_select
   level_entity: !input level_number
   ref_light: !input reference_light
   motion_entity: !input motion_sensor
-  remote_device: !input remote
   level_step: !input level_step
   ramp_step: !input ramp_step
   min_level: !input min_level
@@ -363,74 +382,32 @@ actions:
           - condition: trigger
             id: up_hold
         sequence:
-          - action: input_number.set_value
+          - alias: One ramp step, the trigger repeats while the button is held
+            action: input_number.set_value
             target:
               entity_id: !input level_number
             data:
-              value: '{{ [[current_level, min_level] | max, 100] | min }}'
+              value: '{{ [[current_level + ramp_step, min_level] | max, 100] | min }}'
           - action: input_select.select_option
             target:
               entity_id: !input mode_select
             data:
               option: manual
-          - repeat:
-              sequence:
-                - action: input_number.set_value
-                  target:
-                    entity_id: !input level_number
-                  data:
-                    value: '{{ [states(level_entity) | float(0) + ramp_step, 100] | min }}'
-                - wait_for_trigger:
-                    - trigger: event
-                      event_type: zha_event
-                      event_data:
-                        device_id: '{{ remote_device }}'
-                        command: up_long_release
-                  timeout:
-                    milliseconds: 400
-                  continue_on_timeout: true
-              until:
-                - condition: template
-                  value_template: |-
-                    {{ wait.trigger is not none
-                       or states(level_entity) | float(0) >= 100
-                       or repeat.index >= 40 }}
       - conditions:
           - condition: trigger
             id: down_hold
         sequence:
-          - action: input_number.set_value
+          - alias: One ramp step, the trigger repeats while the button is held
+            action: input_number.set_value
             target:
               entity_id: !input level_number
             data:
-              value: '{{ [[current_level, min_level] | max, 100] | min }}'
+              value: '{{ [[current_level - ramp_step, min_level] | max, 100] | min }}'
           - action: input_select.select_option
             target:
               entity_id: !input mode_select
             data:
               option: manual
-          - repeat:
-              sequence:
-                - action: input_number.set_value
-                  target:
-                    entity_id: !input level_number
-                  data:
-                    value: '{{ [states(level_entity) | float(0) - ramp_step, min_level] | max }}'
-                - wait_for_trigger:
-                    - trigger: event
-                      event_type: zha_event
-                      event_data:
-                        device_id: '{{ remote_device }}'
-                        command: down_long_release
-                  timeout:
-                    milliseconds: 400
-                  continue_on_timeout: true
-              until:
-                - condition: template
-                  value_template: |-
-                    {{ wait.trigger is not none
-                       or states(level_entity) | float(0) <= min_level
-                       or repeat.index >= 40 }}
       - conditions:
           - condition: trigger
             id: off_short
