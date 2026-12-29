@@ -1,9 +1,10 @@
 blueprint:
   name: Cool Color Scheme Lighting Script
   description: >
-    Apply beautiful cool color schemes to your lights with randomized color distribution. Supports up
-    to 10 lights and 6 predefined color schemes. Each time you run the script, lights will be assigned
-    random colors from the selected palette for variety.
+    Gives up to 10 lights the colors of one of 33 color schemes, in a random order without repeating a
+    color until all of them are used. Optional: pause the room's lighting automation, move the colors around
+    slowly, and put the lights back after a while. With one of the last two the script keeps running, so
+    start it with script.turn_on when other steps must not wait for it.
   domain: script
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/script/colors.yaml
   homeassistant:
@@ -96,6 +97,40 @@ blueprint:
           min: 1
           max: 10
           step: 1
+    mode_select:
+      name: Room mode helper (Optional)
+      description: >
+        The input_select of the "Room Motion Adaptive Lighting" blueprint. It is set to disabled first, so
+        that automation does not take the lights back. It needs the option disabled.
+      default: []
+      selector:
+        entity:
+          domain: input_select
+          multiple: false
+    change_every:
+      name: Move Colors Every
+      description: Each light takes the next color of the scheme after this time. 0 = colors stay.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 5
+          unit_of_measurement: s
+          mode: box
+    stop_after:
+      name: Stop After
+      description: >
+        Ends the color scheme after this time. The room mode goes back to auto, or without a room mode
+        helper the lights go back to how they were. 0 = never. A restart of Home Assistant cancels this.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 1440
+          step: 5
+          unit_of_measurement: min
+          mode: box
 
 variables:
   all_lights:
@@ -366,7 +401,6 @@ variables:
         - [255, 140, 0]
         - [128, 0, 128]
         - [255, 255, 0]
-        - [0, 0, 0]
         - [255, 0, 0]
     christmas_magic:
       name: Christmas Magic
@@ -468,26 +502,104 @@ sequence:
             }}.
           notification_id: light_color_scheme_error
       - stop: No valid scheme given
-  - action: light.turn_on
-    target:
-      entity_id: '{{ configured_lights }}'
-    data:
-      brightness: !input default_brightness
-      transition: 2
-  - repeat:
-      count: '{{ configured_lights | length }}'
+  - variables:
+      mode_input: !input mode_select
+      mode_id: "{{ mode_input if mode_input is string else '' }}"
+      pauses_room: "{{ mode_id != '' and 'disabled' in (state_attr(mode_id, 'options') or []) }}"
+      change_seconds: !input change_every
+      stop_minutes: !input stop_after
+      stop_seconds: '{{ stop_minutes | float(0) * 60 }}'
+      keeps_running: '{{ change_seconds | float(0) > 0 or stop_seconds > 0 }}'
+      started: '{{ now().timestamp() }}'
+      snapshot: "{{ this.entity_id | replace('script.', '') }}_before"
+      order: |-
+        {% set ns = namespace(left=color_schemes[scheme]['colors'], out=[]) %}
+        {% for _ in color_schemes[scheme]['colors'] %}
+          {% set c = ns.left | random %}
+          {% set ns.left = ns.left | reject('eq', c) | list %}
+          {% set ns.out = ns.out + [c] %}
+        {% endfor %}
+        {{ ns.out }}
+  - alias: Pause the room's lighting, or remember the lights
+    choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ pauses_room }}'
+        sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: '{{ mode_id }}'
+            data:
+              option: disabled
+      - alias: Keep the older snapshot when a running scheme is replaced by another
+        conditions:
+          - condition: template
+            value_template: >-
+              {% set old = states['scene.' ~ snapshot] %} {{ stop_seconds > 0 and (old is none or (now() -
+              old.last_changed).total_seconds() > stop_seconds) }}
+        sequence:
+          - action: scene.create
+            data:
+              scene_id: '{{ snapshot }}'
+              snapshot_entities: '{{ configured_lights }}'
+  - alias: Show the colors, and move them around when asked to
+    repeat:
       sequence:
         - variables:
-            current_light: '{{ configured_lights[repeat.index - 1] }}'
-            selected_colors: "{{ color_schemes[scheme]['colors'] }}"
-            random_color: '{{ selected_colors | random }}'
-        - action: light.turn_on
-          target:
-            entity_id: '{{ current_light }}'
-          data:
-            rgb_color: '{{ random_color }}'
-            brightness: !input default_brightness
-            transition: !input transition_time
-        - delay: 00:00:01
+            step: '{{ repeat.index - 1 }}'
+        - repeat:
+            for_each: '{{ configured_lights }}'
+            sequence:
+              - action: light.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: '{{ repeat.item }}'
+                data:
+                  rgb_color: '{{ order[(repeat.index - 1 + step) % (order | length)] }}'
+                  brightness: !input default_brightness
+                  transition: !input transition_time
+              - delay:
+                  milliseconds: 200
+        - alias: Wait for the next change or the end, or until somebody takes the room back
+          if:
+            - condition: template
+              value_template: '{{ keeps_running }}'
+          then:
+            - wait_template: "{{ pauses_room and not is_state(mode_id, 'disabled') }}"
+              timeout:
+                seconds: >-
+                  {% set left = [started + stop_seconds - now().timestamp(), 0.1] | max %} {% set every = change_seconds
+                  | float(0) %} {{ every if stop_seconds == 0 else (left if every == 0 else [every, left]
+                  | min) }}
+              continue_on_timeout: true
+      until:
+        - condition: template
+          value_template: >-
+            {{ not keeps_running or (pauses_room and not is_state(mode_id, 'disabled')) or (stop_seconds >
+            0 and now().timestamp() >= started + stop_seconds) }}
+  - alias: Put the room back, unless somebody already did
+    if:
+      - condition: template
+        value_template: >-
+          {{ stop_seconds > 0 and (not pauses_room or is_state(mode_id, 'disabled')) }}
+    then:
+      - if:
+          - condition: template
+            value_template: '{{ pauses_room }}'
+        then:
+          - action: input_select.select_option
+            target:
+              entity_id: '{{ mode_id }}'
+            data:
+              option: auto
+        else:
+          - action: scene.turn_on
+            target:
+              entity_id: 'scene.{{ snapshot }}'
+            data:
+              transition: !input transition_time
+          - action: scene.delete
+            target:
+              entity_id: 'scene.{{ snapshot }}'
 
 mode: restart
