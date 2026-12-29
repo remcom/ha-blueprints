@@ -3,7 +3,8 @@ blueprint:
   description: >
     Start de robotmaaier automatisch op geplande tijden. Slaat maaisessies over bij regen of te hoge neerslag,
     wacht na regen de ingestelde droogtijd, en probeert daarna alsnog te starten zolang het tijdvenster
-    het toelaat — ook als de regen al vóór de starttijd stopte. Stuurt meldingen bij fouten en wanneer
+    het toelaat — ook als de regen al vóór de starttijd stopte. Begint het tijdens het maaien te regenen,
+    dan gaat de maaier terug naar het dok. Stuurt meldingen bij fouten, als de maaier vastzit en wanneer
     de maaier klaar is. Compatibel met alle lawn_mower entiteiten (Husqvarna, Worx, Gardena…).
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/mower.yaml
@@ -25,7 +26,7 @@ blueprint:
       collapsed: false
       input:
         schedule_days:
-          name: Maaidiagen
+          name: Maaidagen
           description: Op welke dagen mag de maaier automatisch starten?
           default:
             - '0'
@@ -152,6 +153,14 @@ blueprint:
               step: 15
               unit_of_measurement: min
               mode: slider
+        dock_on_rain:
+          name: Terug naar het dok bij regen
+          description: >
+            Stuurt de maaier naar het dok als het tijdens het maaien een minuut regent. De beurt telt dan niet
+            mee, zodat hij later die dag opnieuw kan starten zodra het droog genoeg is.
+          default: true
+          selector:
+            boolean: {}
     section_notifications:
       name: Meldingen
       icon: mdi:bell-outline
@@ -178,10 +187,46 @@ blueprint:
           selector:
             boolean: {}
         notify_on_error:
-          name: Melding bij een fout
+          name: Melding bij een fout of als de maaier vastzit
           default: true
           selector:
             boolean: {}
+        stuck_minutes:
+          name: Vastgelopen na (minuten)
+          description: >
+            Staat de maaier zo lang op pauze of is hij zo lang onderweg naar het dok, dan geldt hij als
+            vastgelopen.
+          default: 30
+          selector:
+            number:
+              min: 5
+              max: 240
+              step: 5
+              unit_of_measurement: min
+              mode: slider
+        progress_sensor:
+          name: Voortgangssensor in % (optioneel)
+          description: >
+            Hiermee komt de melding "klaar" pas als het gazon af is, en niet als de maaier tussendoor gaat
+            opladen. Zonder sensor komt de melding elke keer dat hij in het dok aankomt.
+          default: []
+          selector:
+            entity:
+              domain:
+                - sensor
+              multiple: false
+              reorder: false
+        done_progress:
+          name: Klaar vanaf (%)
+          description: Alleen gebruikt met een voortgangssensor.
+          default: 95
+          selector:
+            number:
+              min: 50
+              max: 100
+              step: 1
+              unit_of_measurement: '%'
+              mode: slider
 
 variables:
   v_mower: !input mower_entity
@@ -199,6 +244,13 @@ variables:
   v_notify_start: !input notify_on_start
   v_notify_done: !input notify_on_done
   v_notify_error: !input notify_on_error
+  v_dock_on_rain: !input dock_on_rain
+  v_progress_input: !input progress_sensor
+  v_progress: "{{ v_progress_input if v_progress_input is string else '' }}"
+  v_done_progress: !input done_progress
+  v_rained_just_now: >-
+    {% set r = states[v_rain_binary] %} {{ r is not none and (r.state == 'on' or (r.state == 'off' and (now()
+    - r.last_changed).total_seconds() < 1800)) }}
   v_prev_run: >-
     {%- set lt = this.attributes.last_triggered if this is defined and this.attributes is defined else
     none -%} {%- if lt is string -%}{%- set lt = as_datetime(lt) -%}{%- endif -%} {{ (lt | as_local).isoformat()
@@ -235,6 +287,24 @@ triggers:
     entity_id: !input mower_entity
     to: error
     id: mower_error
+  - trigger: state
+    entity_id: !input mower_entity
+    to: paused
+    for:
+      minutes: !input stuck_minutes
+    id: mower_stuck
+  - trigger: state
+    entity_id: !input mower_entity
+    to: returning
+    for:
+      minutes: !input stuck_minutes
+    id: mower_stuck
+  - trigger: state
+    entity_id: !input rain_binary_sensor
+    to: 'on'
+    for:
+      minutes: 1
+    id: rain_started
   - trigger: state
     entity_id: !input mower_entity
     from: returning
@@ -350,6 +420,45 @@ actions:
                     | int(7)] | min }} van {{ v_max_mows }} deze week).
       - conditions:
           - condition: trigger
+            id: rain_started
+          - condition: template
+            value_template: '{{ v_dock_on_rain }}'
+          - condition: state
+            entity_id: !input mower_entity
+            state: mowing
+        sequence:
+          - alias: Terug naar het dok
+            action: lawn_mower.dock
+            target:
+              entity_id: !input mower_entity
+          - alias: Laat deze beurt niet meetellen, zodat hij later opnieuw kan starten
+            if:
+              - condition: state
+                entity_id: !input skip_helper
+                state: 'on'
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: !input skip_helper
+              - action: input_number.set_value
+                target:
+                  entity_id: !input mow_count_helper
+                data:
+                  value: '{{ [states(v_count_helper) | int(0) - 1, 0] | max }}'
+      - conditions:
+          - condition: trigger
+            id: mower_stuck
+          - condition: template
+            value_template: '{{ v_notify_error }}'
+        sequence:
+          - action: '{{ v_notify }}'
+            data:
+              title: ⚠️ Maaier — vastgelopen?
+              message: >
+                De robotmaaier {{ 'staat al een tijd op pauze' if trigger.to_state.state == 'paused' else 'is
+                al een tijd onderweg naar het dok' }}. Controleer de maaier.
+      - conditions:
+          - condition: trigger
             id: mower_error
           - condition: template
             value_template: '{{ v_notify_error }}'
@@ -364,6 +473,15 @@ actions:
             id: mower_done
           - condition: template
             value_template: '{{ v_notify_done }}'
+          - alias: Niet terug vanwege regen
+            condition: template
+            value_template: >
+              {{ not (v_dock_on_rain and v_rained_just_now and is_state(v_skip_helper, 'off')) }}
+          - alias: Echt klaar, niet alleen terug om op te laden
+            condition: template
+            value_template: >
+              {{ v_progress == '' or not is_number(states(v_progress)) or states(v_progress) | float(0) >=
+              v_done_progress | float(95) }}
         sequence:
           - action: '{{ v_notify }}'
             data:
