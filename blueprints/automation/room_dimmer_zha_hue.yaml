@@ -3,11 +3,11 @@ blueprint:
   description: |
     Controls the room lighting of the "Room Motion Adaptive Lighting" blueprint with a Philips Hue Dimmer (RWL021 or RWL022) on ZHA. The dimmer never touches the lights itself: it only sets the room's mode helper (auto / manual / off) and level helper, so the lighting blueprint stays in charge.
 
-    **On** short: back to auto when there is motion, otherwise manual at the "On level". Hold: manual at the bright level.
+    **On** short: back to auto when there is motion. When there is no motion, or auto keeps the light off (in daylight, for example): manual at the "On level". Hold: manual at the bright level. Double: your own actions, such as a scene.
     **Up / Down** short: manual, level +/- step. Hold: smooth ramp until release. The first press starts from the reference light's current brightness, so the light does not jump.
     **Off** short: mode off. Hold: mode off plus optional extra actions (music stop, fan, ...), once per hold.
 
-    A room left in manual or off returns to auto after the reset delay once there is no motion, also after a Home Assistant restart, so a guest never leaves it dark or stuck on. A room in mode "disabled" is never touched.
+    A room left in manual or off returns to auto after the reset delay once there is no motion, also after a Home Assistant restart, so a guest never leaves it dark or stuck on. A room in mode "disabled" is left alone, except that a double press on On puts it back to auto.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_dimmer_zha_hue.yaml
   homeassistant:
@@ -99,7 +99,7 @@ blueprint:
               step: 1
               mode: slider
         on_level:
-          name: On level when there is no motion (%)
+          name: On level when auto does not light the room (%)
           default: 30
           selector:
             number:
@@ -125,6 +125,15 @@ blueprint:
           selector:
             duration:
               enable_second: true
+        on_double_actions:
+          name: Actions on On double press
+          description: >
+            Optional, for example a scene or a color scheme. The lighting blueprint takes the lights back
+            within 5 minutes, unless the actions set the room mode to disabled. A double press in a disabled
+            room returns it to auto instead of running these actions.
+          default: []
+          selector:
+            action: {}
         off_hold_actions:
           name: Extra actions on Off hold
           description: Optional, for example stop the music or switch off a fan. Runs once per hold.
@@ -153,6 +162,12 @@ triggers:
     event_data:
       device_id: !input remote
       command: on_hold
+  - trigger: event
+    id: on_double
+    event_type: zha_event
+    event_data:
+      device_id: !input remote
+      command: on_double_press
   - trigger: event
     id: up_short
     event_type: zha_event
@@ -210,11 +225,16 @@ triggers:
          and motion.last_changed <= limit }}
 
 conditions:
-  - condition: not
+  - alias: A disabled room only listens to a double press on On
+    condition: or
     conditions:
-      - condition: state
-        entity_id: !input mode_select
-        state: disabled
+      - condition: trigger
+        id: on_double
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: !input mode_select
+            state: disabled
   - alias: Off hold counts once
     condition: template
     value_template: |-
@@ -226,6 +246,7 @@ variables:
   mode_entity: !input mode_select
   level_entity: !input level_number
   ref_light: !input reference_light
+  motion_entity: !input motion_sensor
   remote_device: !input remote
   level_step: !input level_step
   ramp_step: !input ramp_step
@@ -245,18 +266,31 @@ actions:
           - condition: trigger
             id: on_short
         sequence:
-          - choose:
-              - conditions:
-                  - condition: state
-                    entity_id: !input motion_sensor
-                    state: 'on'
-                sequence:
-                  - action: input_select.select_option
-                    target:
-                      entity_id: !input mode_select
-                    data:
-                      option: auto
-            default:
+          - variables:
+              motion_at_press: "{{ is_state(motion_entity, 'on') }}"
+              dark_at_press: "{{ is_state(ref_light, 'off') }}"
+              auto_at_press: "{{ is_state(mode_entity, 'auto') }}"
+          - alias: Motion, so try auto first (unless auto is what keeps the light off)
+            if:
+              - condition: template
+                value_template: '{{ motion_at_press and not (auto_at_press and dark_at_press) }}'
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: !input mode_select
+                data:
+                  option: auto
+              - alias: Give auto a moment to switch the light on
+                wait_template: "{{ not dark_at_press or not is_state(ref_light, 'off') }}"
+                timeout:
+                  seconds: 3
+                continue_on_timeout: true
+          - alias: No motion, or auto keeps the light off
+            if:
+              - condition: template
+                value_template: >-
+                  {{ not motion_at_press or (dark_at_press and is_state(ref_light, 'off')) }}
+            then:
               - action: input_number.set_value
                 target:
                   entity_id: !input level_number
@@ -281,6 +315,22 @@ actions:
               entity_id: !input mode_select
             data:
               option: manual
+      - conditions:
+          - condition: trigger
+            id: on_double
+        sequence:
+          - if:
+              - condition: state
+                entity_id: !input mode_select
+                state: disabled
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: !input mode_select
+                data:
+                  option: auto
+            else:
+              - sequence: !input on_double_actions
       - conditions:
           - condition: trigger
             id: up_short
