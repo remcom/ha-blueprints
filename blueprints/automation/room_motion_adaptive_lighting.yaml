@@ -17,7 +17,8 @@ blueprint:
       input:
         motion_sensor:
           name: Motion Sensor
-          description: The room counts as occupied while this is on.
+          description: >
+            The room counts as occupied while this is on. While it is unavailable, lights stay as they are.
           selector:
             entity:
               domain:
@@ -614,6 +615,7 @@ actions:
         }}'
       color_temp_value: '{{ states(color_sensor) | float(0) }}'
       motion_on: "{{ is_state(motion_sensor, 'on') }}"
+      motion_ok: "{{ states(motion_sensor) in ['on', 'off'] }}"
       sleep_mode_on: "{{ is_state(sleep_switch, 'on') }}"
       manual_mode: '{{ states(manual_mode_select) }}'
       manual_brightness: >-
@@ -702,7 +704,7 @@ actions:
               {% if manual_mode == 'off' %}turn_off {% elif manual_mode == 'manual' %}{{ 'turn_on' if manual_brightness > 0 else 'turn_off' }} {% elif always_on_light and not brightness_ok and not (occupied and not is_on) %}hold {% elif always_on_light and brightness_ok and auto_pct > 0 %}turn_on {% elif occupied and level_val > 0 %}
                 {% if not brightness_ok and not sleep_mode_on and is_on %}hold
                 {% else %}{{ 'turn_on' if auto_pct > 0 else 'turn_off' }}{% endif %}
-              {% elif motion_off_pending %}hold {% else %}turn_off{% endif %}
+              {% elif motion_off_pending or not motion_ok %}hold {% else %}turn_off{% endif %}
             target_pct: "{{ manual_brightness if manual_mode == 'manual' else auto_pct }}"
             color_data: |
               {% set modes = state_attr(ent, 'supported_color_modes') or [] %} {% set kmin = state_attr(ent, 'min_color_temp_kelvin') or 2000 %} {% set kmax = state_attr(ent, 'max_color_temp_kelvin') or 6535 %} {% set k = [[ color_temp_value | round(0) | int, kmax ] | min, kmin ] | max %} {% if 'color_temp' in modes and color_temp_value > 0 %}
