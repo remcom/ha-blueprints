@@ -9,6 +9,10 @@ blueprint:
 
     Only arm requests made on this keypad can make it ask for a bypass or play the wrong-code tone. Requests from other automations or the app do not.
     Traces are switched off on purpose: a trace would store the entered PIN in readable form.
+
+    **Changelog**
+
+    - 2026-12-31: After a restart the keypad announces the alarm state once instead of up to three times.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/ring_keypad_alarmo.yaml
   homeassistant:
@@ -482,6 +486,8 @@ actions:
           - condition: trigger
             id: resync
         sequence:
+          - variables:
+              resync_started: '{{ now().timestamp() }}'
           - alias: Wait until both the alarm and the keypad are available
             wait_template: |-
               {{ states(alarm) not in ['unknown', 'unavailable']
@@ -490,6 +496,12 @@ actions:
             continue_on_timeout: false
           - delay:
               seconds: 5
+          - alias: Stop when the alarm or the keypad changed meanwhile, that change has its own run
+            condition: template
+            value_template: |-
+              {{ as_timestamp(states[alarm].last_changed) <= resync_started
+                 and (keypad_status in ['', none, []]
+                      or as_timestamp(states[keypad_status].last_changed) <= resync_started) }}
           - variables:
               new_state: '{{ states(alarm) }}'
           - alias: A running countdown is left alone, the next state change updates the keypad
