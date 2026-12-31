@@ -1,10 +1,11 @@
 blueprint:
   name: Boolean Sensor to Switch Control
-  description: >
-    Control a switch based on the state of a boolean sensor. When the sensor turns on/off, the switch
-    will follow the same state. Includes optional delay and conditions for more advanced control. After
-    a Home Assistant restart the switch is brought in line with the sensor's current state, so a light
-    is never left on because a pending off-delay was lost.
+  description: |
+    Control a switch based on the state of a boolean sensor. When the sensor turns on/off, the switch will follow the same state. Includes optional delay and conditions for more advanced control. After a Home Assistant restart the switch is brought in line with the sensor's current state, so a light is never left on because a pending off-delay was lost.
+
+    **Changelog**
+
+    - 2026-12-31: A sensor that drops out and comes back no longer toggles the switch. Turning on and off works as before.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/motion_switch_control.yaml
   homeassistant:
@@ -144,6 +145,10 @@ actions:
         }} {%- elif is_state(sensor_entity, 'off') -%}{{ sensor_off_action_var }} {%- else -%}none{%-
         endif -%}
       is_startup: "{{ trigger.id == 'startup' }}"
+      # The sensor came back after a dropout, which says nothing about a real change
+      is_recovery: >-
+        {{ trigger.id in ['sensor_on', 'sensor_off']
+           and (trigger.from_state is none or trigger.from_state.state in ['unavailable', 'unknown']) }}
   - choose:
       - conditions:
           - condition: template
@@ -167,7 +172,7 @@ actions:
               entity_id: !input target_switch
       - conditions:
           - condition: template
-            value_template: "{{ wanted == 'toggle' and not is_startup }}"
+            value_template: "{{ wanted == 'toggle' and not is_startup and not is_recovery }}"
           - condition: and
             conditions: !input additional_conditions
         sequence:
