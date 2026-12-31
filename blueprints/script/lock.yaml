@@ -1,11 +1,12 @@
 blueprint:
   name: Door Lock Control Script
-  description: >
-    Control a door lock based on the door sensor state and the desired action. Locking is refused while
-    the door is open or while the door sensor is unreadable; unlocking never depends on the door sensor,
-    since an open door (or a sensor with a flat battery) is exactly when you want the lock released. After
-    the command the script waits for the lock to confirm, and only reports when something went wrong -
-    a lock that jams or does not respond is never reported as a success.
+  description: |
+    Control a door lock based on the door sensor state and the desired action. Locking is refused while the door is open or while the door sensor is unreadable; unlocking never depends on the door sensor, since an open door (or a sensor with a flat battery) is exactly when you want the lock released. After the command the script waits for the lock to confirm, and only reports when something went wrong - a lock that jams or does not respond is never reported as a success.
+
+    **Changelog**
+
+    - 2026-12-31: A jammed lock is reported right away instead of after the confirmation timeout.
+    - 2026-12-31: An old warning disappears when the lock turns out to be in the wanted state.
   domain: script
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/script/lock.yaml
   homeassistant:
@@ -72,6 +73,7 @@ sequence:
       door_open: "{{ door_state == 'on' }}"
       door_known: "{{ door_state in ['on', 'off'] }}"
       notification_id: "door_operation_{{ lock_entity | replace('.', '_') }}"
+      command_time: '{{ now().timestamp() }}'
   - choose:
       - alias: Locking needs a readable door sensor
         conditions:
@@ -105,13 +107,16 @@ sequence:
             continue_on_error: true
             target:
               entity_id: !input lock_entity
-          - wait_template: "{{ is_state(lock_entity, 'locked') }}"
+          - alias: Wait for the result, a jam from before this command does not count
+            wait_template: >-
+              {{ is_state(lock_entity, 'locked') or (is_state(lock_entity, 'jammed')
+                 and as_timestamp(states[lock_entity].last_changed) > command_time) }}
             timeout:
               seconds: '{{ confirm_timeout | int(30) }}'
             continue_on_timeout: true
           - if:
               - condition: template
-                value_template: '{{ wait.completed }}'
+                value_template: "{{ is_state(lock_entity, 'locked') }}"
             then:
               - action: persistent_notification.dismiss
                 data:
@@ -121,8 +126,8 @@ sequence:
                 data:
                   title: Door Lock Failed
                   message: >
-                    {{ lock_name }} did not confirm it is locked within {{ confirm_timeout | int(30) }}
-                    s. It now reports '{{ states(lock_entity) }}' - check the door.
+                    {{ lock_name }} {{ 'is jammed and did not lock' if wait.completed else 'did not confirm it is
+                    locked within ' ~ confirm_timeout | int(30) ~ ' s' }}. It now reports '{{ states(lock_entity) }}' - check the door.
                   notification_id: '{{ notification_id }}'
       - alias: Unlock it
         conditions:
@@ -133,13 +138,16 @@ sequence:
             continue_on_error: true
             target:
               entity_id: !input lock_entity
-          - wait_template: "{{ states(lock_entity) in ['unlocked', 'open'] }}"
+          - alias: Wait for the result, a jam from before this command does not count
+            wait_template: >-
+              {{ states(lock_entity) in ['unlocked', 'open'] or (is_state(lock_entity, 'jammed')
+                 and as_timestamp(states[lock_entity].last_changed) > command_time) }}
             timeout:
               seconds: '{{ confirm_timeout | int(30) }}'
             continue_on_timeout: true
           - if:
               - condition: template
-                value_template: '{{ wait.completed }}'
+                value_template: "{{ states(lock_entity) in ['unlocked', 'open'] }}"
             then:
               - action: persistent_notification.dismiss
                 data:
@@ -149,7 +157,11 @@ sequence:
                 data:
                   title: Door Unlock Failed
                   message: >
-                    {{ lock_name }} did not confirm it is unlocked within {{ confirm_timeout | int(30)
-                    }} s. It now reports '{{ states(lock_entity) }}'.
+                    {{ lock_name }} {{ 'is jammed and did not unlock' if wait.completed else 'did not confirm it
+                    is unlocked within ' ~ confirm_timeout | int(30) ~ ' s' }}. It now reports '{{ states(lock_entity) }}'.
                   notification_id: '{{ notification_id }}'
-    default: []
+    default:
+      - alias: Already in the wanted state, so an older warning no longer applies
+        action: persistent_notification.dismiss
+        data:
+          notification_id: '{{ notification_id }}'
