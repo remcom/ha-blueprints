@@ -1,11 +1,11 @@
 blueprint:
   name: Robotgrasmaaier — Slim schema & regendetectie
-  description: >
-    Start de robotmaaier automatisch op geplande tijden. Slaat maaisessies over bij regen of te hoge neerslag,
-    wacht na regen de ingestelde droogtijd, en probeert daarna alsnog te starten zolang het tijdvenster
-    het toelaat — ook als de regen al vóór de starttijd stopte. Begint het tijdens het maaien te regenen,
-    dan gaat de maaier terug naar het dok. Stuurt meldingen bij fouten, als de maaier vastzit en wanneer
-    de maaier klaar is. Compatibel met alle lawn_mower entiteiten (Husqvarna, Worx, Gardena…).
+  description: |
+    Start de robotmaaier automatisch op geplande tijden. Slaat maaisessies over bij regen of te hoge neerslag, wacht na regen de ingestelde droogtijd, en probeert daarna alsnog te starten zolang het tijdvenster het toelaat — ook als de regen al vóór de starttijd stopte. Begint het tijdens het maaien te regenen, dan gaat de maaier terug naar het dok. Stuurt meldingen bij fouten, als de maaier vastzit en wanneer de maaier klaar is. Compatibel met alle lawn_mower entiteiten (Husqvarna, Worx, Gardena…).
+
+    **Changelog**
+
+    - 2026-12-31: De maaier gaat nu ook terug naar het dok als hij in de regen begint of na het opladen verder gaat. Dat geldt ook als je hem zelf in de regen start; zet "Terug naar het dok bij regen" uit als je dat niet wilt.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/mower.yaml
   homeassistant:
@@ -156,8 +156,9 @@ blueprint:
         dock_on_rain:
           name: Terug naar het dok bij regen
           description: >
-            Stuurt de maaier naar het dok als het tijdens het maaien een minuut regent. De beurt telt dan niet
-            mee, zodat hij later die dag opnieuw kan starten zodra het droog genoeg is.
+            Stuurt de maaier naar het dok als het tijdens het maaien een minuut regent, ook als hij in de regen
+            begint of na het opladen verder gaat. De beurt telt dan niet mee, zodat hij later die dag opnieuw
+            kan starten zodra het droog genoeg is.
           default: true
           selector:
             boolean: {}
@@ -305,6 +306,13 @@ triggers:
     for:
       minutes: 1
     id: rain_started
+  - alias: Begint of hervat het maaien terwijl het al regent, bijvoorbeeld na het opladen
+    trigger: state
+    entity_id: !input mower_entity
+    to: mowing
+    for:
+      minutes: 1
+    id: rain_started
   - trigger: state
     entity_id: !input mower_entity
     from: returning
@@ -426,6 +434,9 @@ actions:
           - condition: state
             entity_id: !input mower_entity
             state: mowing
+          - condition: state
+            entity_id: !input rain_binary_sensor
+            state: 'on'
         sequence:
           - alias: Terug naar het dok
             action: lawn_mower.dock

@@ -148,9 +148,9 @@ tenths of a second instead of seconds, so test those with a short duration first
 ### Robotgrasmaaier
 
 Starts a robot mower on fixed days. When it rains, it waits until the grass has had time to dry and then tries again
-until the end of the time window. When it starts to rain during mowing, the mower goes back to the dock and tries again
-later. It mows at most once a day and has a maximum per week. You can get a message when it is finished, has an error or
-is stuck.
+until the end of the time window. When it rains during mowing, also when the mower starts or resumes in the rain, it goes
+back to the dock and tries again later. It mows at most once a day and has a maximum per week. You can get a message
+when it is finished, has an error or is stuck.
 
 You need:
 
