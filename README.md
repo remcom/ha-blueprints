@@ -40,7 +40,7 @@ To update, choose **Re-import blueprint** in the menu of the blueprint. Your aut
 
 Switches the lights of a room on motion and keeps them at the wanted brightness and color temperature. Each light
 has its own maximum, its own brightness for sleep mode, and can stay on while it is dark. When the motion sensor drops
-out, the lights stay as they are.
+out, the lights stay as they are. Lights only go off because of daylight when it lasts, 10 minutes by default.
 
 You need:
 

@@ -1,11 +1,12 @@
 blueprint:
   name: Room Motion Adaptive Lighting
-  description: >
-    Supports up to 10 lights, motion triggers, adaptive brightness, sleep mode dimming, unified manual
-    override, always-on when dark, a run button that re-checks the room (optionally acting as virtual
-    motion), a fallback for failed sensors, optional conditions for automatic switch-on, and separate
-    transition times for switching on, switching off and adaptive changes. Background runs (heartbeat
-    and sensor changes) exit early when nothing would change.
+  description: |
+    Supports up to 10 lights, motion triggers, adaptive brightness, sleep mode dimming, unified manual override, always-on when dark, a run button that re-checks the room (optionally acting as virtual motion), a fallback for failed sensors, optional conditions for automatic switch-on, and separate transition times for switching on, switching off and adaptive changes. Background runs (heartbeat and sensor changes) exit early when nothing would change.
+
+    **Changelog**
+
+    - 2026-12-31: Lights no longer go off and on when daylight is around the limit: the brightness sensor must be at 0 for 10 minutes first. Set "Daylight Must Hold For" to 0 for the old behavior.
+    - 2026-12-31: On/off lights and cool white lights no longer get the same command every 5 minutes.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_motion_adaptive_lighting.yaml
   homeassistant:
@@ -171,6 +172,20 @@ blueprint:
               max: 100
               step: 1
               unit_of_measurement: '%'
+        daylight_delay:
+          name: Daylight Must Hold For
+          description: >
+            How long the brightness sensor must stay at 0 before lights that are on go off because of daylight,
+            so a passing cloud does not switch them off and on. Lights still go off normally when there is no
+            motion. 0 = go off right away.
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 60
+              step: 1
+              unit_of_measurement: min
+              mode: box
         always_on_when_dark_enabled:
           name: Enable Always On When Dark Mode
           description: >
@@ -536,6 +551,12 @@ triggers:
     entity_id: !input brightness_sensor
     to: null
     id: adaptive
+  - trigger: numeric_state
+    entity_id: !input brightness_sensor
+    below: 0.01
+    for:
+      minutes: !input daylight_delay
+    id: adaptive
   - trigger: state
     entity_id: !input color_temp_sensor
     to: null
@@ -609,6 +630,7 @@ actions:
       no_motion_delay: !input no_motion_off_delay
       always_on_enabled: !input always_on_when_dark_enabled
       fallback_level: !input fallback_brightness
+      daylight_delay: !input daylight_delay
       adaptive_run: "{{ trigger is defined and trigger.id | default('') == 'adaptive' }}"
       brightness_ok: '{{ is_number(states(brightness_sensor)) }}'
       ambient: '{{ states(brightness_sensor) | float(0) if brightness_ok else fallback_level | float(0)
@@ -617,6 +639,10 @@ actions:
       motion_on: "{{ is_state(motion_sensor, 'on') }}"
       motion_ok: "{{ states(motion_sensor) in ['on', 'off'] }}"
       sleep_mode_on: "{{ is_state(sleep_switch, 'on') }}"
+      # The sensor says daylight, but not long enough yet to switch lights off
+      daylight_pending: >-
+        {{ brightness_ok and ambient <= 0 and not sleep_mode_on
+           and (now() - states[brightness_sensor].last_changed).total_seconds() | round(0) < daylight_delay * 60 }}
       manual_mode: '{{ states(manual_mode_select) }}'
       manual_brightness: >-
         {{ [[ states(manual_brightness_entity) | float(0) | round(0) | int, 100 ] | min, 0 ] | max }}
@@ -701,7 +727,7 @@ actions:
               {{ always_on_enabled and repeat.item.always_on_when_dark
                  and manual_mode == 'auto' and not sleep_mode_on }}
             decision: |
-              {% if manual_mode == 'off' %}turn_off {% elif manual_mode == 'manual' %}{{ 'turn_on' if manual_brightness > 0 else 'turn_off' }} {% elif always_on_light and not brightness_ok and not (occupied and not is_on) %}hold {% elif always_on_light and brightness_ok and auto_pct > 0 %}turn_on {% elif occupied and level_val > 0 %}
+              {% if manual_mode == 'off' %}turn_off {% elif manual_mode == 'manual' %}{{ 'turn_on' if manual_brightness > 0 else 'turn_off' }} {% elif always_on_light and not brightness_ok and not (occupied and not is_on) %}hold {% elif always_on_light and brightness_ok and auto_pct > 0 %}turn_on {% elif daylight_pending and is_on and level_val > 0 and (occupied or always_on_light) %}hold {% elif occupied and level_val > 0 %}
                 {% if not brightness_ok and not sleep_mode_on and is_on %}hold
                 {% else %}{{ 'turn_on' if auto_pct > 0 else 'turn_off' }}{% endif %}
               {% elif motion_off_pending or not motion_ok %}hold {% else %}turn_off{% endif %}
@@ -712,9 +738,12 @@ actions:
               {% else %}
                 {{ {} }}
               {% endif %}
+            # On/off lights report no brightness. Lights store the color in mired, so 1.5 mired of rounding is allowed.
             already_at_target: |
-              {% set cur_pct = (state_attr(ent, 'brightness') | float(0) / 255 * 100) | round(0) | int %} {% set cur_k = state_attr(ent, 'color_temp_kelvin') %} {% set want_k = color_data.get('color_temp_kelvin') if color_data else none %} {{ is_on and ((cur_pct - (target_pct | int(0))) | abs) <= 1
-                 and (want_k is none or (cur_k is not none and (cur_k - want_k) | abs <= 25)) }}
+              {% set cur_pct = (state_attr(ent, 'brightness') | float(0) / 255 * 100) | round(0) | int %} {% set cur_k = state_attr(ent, 'color_temp_kelvin') %} {% set want_k = color_data.get('color_temp_kelvin') if color_data else none %} {{ is_on and ('onoff' in (state_attr(ent, 'supported_color_modes') or [])
+                            or ((cur_pct - (target_pct | int(0))) | abs) <= 1)
+                 and (want_k is none or (cur_k is not none
+                      and (cur_k - want_k) | abs <= [25, want_k * want_k * 1.5 / 1000000] | max)) }}
             fade: '{{ transition_adaptive if adaptive_run and is_on else transition_on }}'
         - choose:
             - alias: Turn off
