@@ -13,11 +13,12 @@ blueprint:
 
     **Changelog**
 
+    - 2027-01-02: The finish time only shows when "Use a Finish Time" is on. Needs Home Assistant 2026.11.
     - 2027-01-01: First version.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/appliance_cheapest_start.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     ready_switch:
       name: Ready Switch
@@ -84,8 +85,11 @@ blueprint:
             boolean:
         finish_time:
           name: Finished Before
-          description: Only used when the switch above is on. When the program no longer fits before this time, the time of the next day counts.
+          description: When the program no longer fits before this time, the time of the next day counts.
           default: "07:00:00"
+          visible:
+            field: use_finish_time
+            value: true
           selector:
             time:
         quiet_from:

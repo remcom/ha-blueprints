@@ -2,7 +2,7 @@ blueprint:
   name: Slimme sproeizone (Sonoff SWV op ZHA)
   author: Claude (Cowork)
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   description: |
     Stuurt één waterklep (Sonoff SWV op ZHA) aan op vaste tijden. De klep krijgt bij het openen de berekende duur mee, telt zelf af en sluit zelf — ook als Home Assistant of het Zigbee-netwerk ondertussen uitvalt. Alleen als de klep ruim na die tijd nog niet dicht is, stuurt de blueprint als reserve een sluitcommando.
     Houdt rekening met:
@@ -16,6 +16,10 @@ blueprint:
         met een maximum-cap.
 
     Maak per zone één automatisering op basis van deze blueprint. Alle sensoren zijn optioneel — laat een veld leeg om die controle over te slaan.
+
+    **Changelog**
+
+    - 2027-01-02: De vorstgrens, regen-condities en neerslagdrempel zijn alleen zichtbaar als je de sensor of weer-entiteit ervoor kiest, en het interval alleen bij meer dan één cyclus. Vereist Home Assistant 2026.11.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/gardenv3.yaml
   input:
@@ -113,6 +117,10 @@ blueprint:
           name: Interval tussen cycli (seconden)
           description: Wachttijd tussen cycli.
           default: 60
+          visible:
+            field: total_number
+            operator: not_eq
+            value: 1
           selector:
             number:
               min: 0
@@ -210,6 +218,9 @@ blueprint:
             Onder deze huidige temperatuur wordt niet gesproeid. Werkt alleen als er een huidige temperatuursensor
             is gekozen.
           default: 3
+          visible:
+            field: temperature_sensor
+            operator: exists
           selector:
             number:
               min: -10
@@ -253,6 +264,9 @@ blueprint:
             - snowy
             - snowy-rainy
             - hail
+          visible:
+            field: weather_entity
+            operator: exists
           selector:
             select:
               multiple: true
@@ -285,6 +299,9 @@ blueprint:
           name: Neerslagdrempel (mm)
           description: Sla over als de neerslagsensor op of boven deze waarde zit.
           default: 2
+          visible:
+            field: rain_sensor
+            operator: exists
           selector:
             number:
               min: 0

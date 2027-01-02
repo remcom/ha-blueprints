@@ -12,11 +12,12 @@ blueprint:
 
     **Changelog**
 
+    - 2027-01-02: The wrong code limit and window only show when you choose a counter. Needs Home Assistant 2026.11.
     - 2026-12-31: After a restart the keypad announces the alarm state once instead of up to three times.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/ring_keypad_alarmo.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     keypad:
       name: Keypad
@@ -90,6 +91,9 @@ blueprint:
         wrong_code_limit:
           name: Wrong codes before alert
           default: 3
+          visible:
+            field: wrong_code_counter
+            operator: exists
           selector:
             number:
               min: 1
@@ -98,6 +102,9 @@ blueprint:
           name: Wrong code window
           description: The count starts again when this much time has passed since the last wrong code.
           default: 5
+          visible:
+            field: wrong_code_counter
+            operator: exists
           selector:
             number:
               min: 1

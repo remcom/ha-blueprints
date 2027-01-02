@@ -5,12 +5,13 @@ blueprint:
 
     **Changelog**
 
+    - 2027-01-02: The settings of lights 2 to 10 only show when you choose the light, and "Always On When Dark" of each light only when "Enable Always On When Dark Mode" is on. Turning that off and saving clears the choice for each light. Needs Home Assistant 2026.11.
     - 2026-12-31: Lights no longer go off and on when daylight is around the limit: the brightness sensor must be at 0 for 10 minutes first. Set "Daylight Must Hold For" to 0 for the old behavior.
     - 2026-12-31: On/off lights and cool white lights no longer get the same command every 5 minutes.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/room_motion_adaptive_lighting.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     section_room:
       name: Room sensors
@@ -190,7 +191,7 @@ blueprint:
           name: Enable Always On When Dark Mode
           description: >
             When enabled, selected lights will stay on when it's dark (brightness sensor > 0) and not
-            in sleep mode
+            in sleep mode. Choose them with the switch that then shows at each light.
           default: false
           selector:
             boolean: {}
@@ -228,6 +229,9 @@ blueprint:
           description: "Keep this light on when it's dark (brightness sensor > 0) but not during sleep\
             \ mode"
           default: false
+          visible:
+            field: always_on_when_dark_enabled
+            value: true
           selector:
             boolean: {}
     section_light_2:
@@ -244,6 +248,9 @@ blueprint:
         light_2_max_dimming:
           name: Light 2 Max Dimming
           default: 100
+          visible:
+            field: light_2
+            operator: exists
           selector:
             number:
               min: 0
@@ -253,6 +260,9 @@ blueprint:
         light_2_sleep_brightness:
           name: Light 2 Sleep Brightness
           default: 1
+          visible:
+            field: light_2
+            operator: exists
           selector:
             number:
               min: 0
@@ -262,6 +272,11 @@ blueprint:
         light_2_always_on_when_dark:
           name: Light 2 Always On When Dark
           default: false
+          visible:
+            - field: light_2
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_3:
@@ -278,6 +293,9 @@ blueprint:
         light_3_max_dimming:
           name: Light 3 Max Dimming
           default: 100
+          visible:
+            field: light_3
+            operator: exists
           selector:
             number:
               min: 0
@@ -287,6 +305,9 @@ blueprint:
         light_3_sleep_brightness:
           name: Light 3 Sleep Brightness
           default: 1
+          visible:
+            field: light_3
+            operator: exists
           selector:
             number:
               min: 0
@@ -296,6 +317,11 @@ blueprint:
         light_3_always_on_when_dark:
           name: Light 3 Always On When Dark
           default: false
+          visible:
+            - field: light_3
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_4:
@@ -312,6 +338,9 @@ blueprint:
         light_4_max_dimming:
           name: Light 4 Max Dimming
           default: 100
+          visible:
+            field: light_4
+            operator: exists
           selector:
             number:
               min: 0
@@ -321,6 +350,9 @@ blueprint:
         light_4_sleep_brightness:
           name: Light 4 Sleep Brightness
           default: 1
+          visible:
+            field: light_4
+            operator: exists
           selector:
             number:
               min: 0
@@ -330,6 +362,11 @@ blueprint:
         light_4_always_on_when_dark:
           name: Light 4 Always On When Dark
           default: false
+          visible:
+            - field: light_4
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_5:
@@ -346,6 +383,9 @@ blueprint:
         light_5_max_dimming:
           name: Light 5 Max Dimming
           default: 100
+          visible:
+            field: light_5
+            operator: exists
           selector:
             number:
               min: 0
@@ -355,6 +395,9 @@ blueprint:
         light_5_sleep_brightness:
           name: Light 5 Sleep Brightness
           default: 1
+          visible:
+            field: light_5
+            operator: exists
           selector:
             number:
               min: 0
@@ -364,6 +407,11 @@ blueprint:
         light_5_always_on_when_dark:
           name: Light 5 Always On When Dark
           default: false
+          visible:
+            - field: light_5
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_6:
@@ -380,6 +428,9 @@ blueprint:
         light_6_max_dimming:
           name: Light 6 Max Dimming
           default: 100
+          visible:
+            field: light_6
+            operator: exists
           selector:
             number:
               min: 0
@@ -389,6 +440,9 @@ blueprint:
         light_6_sleep_brightness:
           name: Light 6 Sleep Brightness
           default: 1
+          visible:
+            field: light_6
+            operator: exists
           selector:
             number:
               min: 0
@@ -398,6 +452,11 @@ blueprint:
         light_6_always_on_when_dark:
           name: Light 6 Always On When Dark
           default: false
+          visible:
+            - field: light_6
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_7:
@@ -414,6 +473,9 @@ blueprint:
         light_7_max_dimming:
           name: Light 7 Max Dimming
           default: 100
+          visible:
+            field: light_7
+            operator: exists
           selector:
             number:
               min: 0
@@ -423,6 +485,9 @@ blueprint:
         light_7_sleep_brightness:
           name: Light 7 Sleep Brightness
           default: 1
+          visible:
+            field: light_7
+            operator: exists
           selector:
             number:
               min: 0
@@ -432,6 +497,11 @@ blueprint:
         light_7_always_on_when_dark:
           name: Light 7 Always On When Dark
           default: false
+          visible:
+            - field: light_7
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_8:
@@ -448,6 +518,9 @@ blueprint:
         light_8_max_dimming:
           name: Light 8 Max Dimming
           default: 100
+          visible:
+            field: light_8
+            operator: exists
           selector:
             number:
               min: 0
@@ -457,6 +530,9 @@ blueprint:
         light_8_sleep_brightness:
           name: Light 8 Sleep Brightness
           default: 1
+          visible:
+            field: light_8
+            operator: exists
           selector:
             number:
               min: 0
@@ -466,6 +542,11 @@ blueprint:
         light_8_always_on_when_dark:
           name: Light 8 Always On When Dark
           default: false
+          visible:
+            - field: light_8
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_9:
@@ -482,6 +563,9 @@ blueprint:
         light_9_max_dimming:
           name: Light 9 Max Dimming
           default: 100
+          visible:
+            field: light_9
+            operator: exists
           selector:
             number:
               min: 0
@@ -491,6 +575,9 @@ blueprint:
         light_9_sleep_brightness:
           name: Light 9 Sleep Brightness
           default: 1
+          visible:
+            field: light_9
+            operator: exists
           selector:
             number:
               min: 0
@@ -500,6 +587,11 @@ blueprint:
         light_9_always_on_when_dark:
           name: Light 9 Always On When Dark
           default: false
+          visible:
+            - field: light_9
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
     section_light_10:
@@ -516,6 +608,9 @@ blueprint:
         light_10_max_dimming:
           name: Light 10 Max Dimming
           default: 100
+          visible:
+            field: light_10
+            operator: exists
           selector:
             number:
               min: 0
@@ -525,6 +620,9 @@ blueprint:
         light_10_sleep_brightness:
           name: Light 10 Sleep Brightness
           default: 1
+          visible:
+            field: light_10
+            operator: exists
           selector:
             number:
               min: 0
@@ -534,6 +632,11 @@ blueprint:
         light_10_always_on_when_dark:
           name: Light 10 Always On When Dark
           default: false
+          visible:
+            - field: light_10
+              operator: exists
+            - field: always_on_when_dark_enabled
+              value: true
           selector:
             boolean: {}
 

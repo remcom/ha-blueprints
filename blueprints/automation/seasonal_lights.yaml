@@ -9,11 +9,12 @@ blueprint:
 
     **Changelog**
 
+    - 2027-01-02: The morning times only show when "On in the Morning" is on, and the darkness settings only when "Only While It Is Dark" is on. Needs Home Assistant 2026.11.
     - 2027-01-01: First version.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/seasonal_lights.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     lights:
       name: Lights
@@ -54,12 +55,18 @@ blueprint:
         morning_start:
           name: Morning Start
           default: "06:00:00"
+          visible:
+            field: use_morning
+            value: true
           selector:
             time:
         morning_end:
           name: Morning End
           description: The lights go off when it gets light, and at this time at the latest.
           default: "10:00:00"
+          visible:
+            field: use_morning
+            value: true
           selector:
             time:
         evening_start:
@@ -100,6 +107,9 @@ blueprint:
           name: Darkness Sensor (optional)
           description: On when it is dark. Without a sensor it is dark between sunset and sunrise.
           default: []
+          visible:
+            field: only_dark
+            value: true
           selector:
             entity:
               domain:
@@ -109,6 +119,9 @@ blueprint:
         dark_delay:
           name: Darkness Must Hold For
           default: 3
+          visible:
+            field: only_dark
+            value: true
           selector:
             number:
               min: 0

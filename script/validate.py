@@ -33,6 +33,19 @@ def declared(inputs):
     return names
 
 
+def visible_fields(inputs):
+    """Return the inputs that visible conditions look at, including those of sections."""
+    fields = set()
+    for value in (inputs or {}).values():
+        if not value:
+            continue
+        visible = value.get("visible")
+        conditions = visible if isinstance(visible, list) else [visible]
+        fields |= {c["field"] for c in conditions if isinstance(c, dict)}
+        fields |= visible_fields(value.get("input"))
+    return fields
+
+
 def referenced(node):
     """Return the names of all inputs used in the blueprint body."""
     if isinstance(node, Input):
@@ -68,6 +81,8 @@ def check(path, readme):
     used = referenced({k: v for k, v in data.items() if k != "blueprint"})
     problems += [f"input {n} is used but not declared" for n in sorted(used - set(names))]
     problems += [f"input {n} is declared but not used" for n in sorted(set(names) - used)]
+    unknown = visible_fields(meta.get("input")) - set(names)
+    problems += [f"visible looks at input {n}, which is not declared" for n in sorted(unknown)]
     if f"({rel})" not in readme:
         problems.append("not linked in README.md")
     return problems

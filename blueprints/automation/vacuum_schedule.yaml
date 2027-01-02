@@ -9,11 +9,12 @@ blueprint:
 
     **Changelog**
 
+    - 2027-01-02: "Presence" only shows when "Start When" depends on who is home. Needs Home Assistant 2026.11.
     - 2027-01-01: First version.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/vacuum_schedule.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     vacuum:
       name: Robot Vacuum
@@ -153,18 +154,6 @@ blueprint:
               min: 0
               max: 120
               unit_of_measurement: min
-        home_entity:
-          name: Presence (optional)
-          description: Persons or a presence sensor, used by the setting below.
-          default: []
-          selector:
-            entity:
-              domain:
-                - person
-                - binary_sensor
-                - input_boolean
-                - group
-              multiple: true
         presence_mode:
           name: Start When
           default: any
@@ -177,6 +166,22 @@ blueprint:
                   value: home
                 - label: Nobody is home
                   value: away
+        home_entity:
+          name: Presence (optional)
+          description: Persons or a presence sensor, used by the setting above. Without one, the vacuum starts whoever is home.
+          default: []
+          visible:
+            field: presence_mode
+            operator: not_eq
+            value: any
+          selector:
+            entity:
+              domain:
+                - person
+                - binary_sensor
+                - input_boolean
+                - group
+              multiple: true
         max_wait:
           name: Maximum Wait
           description: Skip this run when the vacuum could not start within this time.

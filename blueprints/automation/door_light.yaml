@@ -6,10 +6,14 @@ blueprint:
     When the door stays open, the light goes off after a maximum time. It dims shortly before that as a warning. With a motion sensor the light stays on for as long as there is motion. At night the light can be less bright.
 
     A sensor that drops out for a moment does not switch the light. After a restart of Home Assistant the light is matched to the door again.
+
+    **Changelog**
+
+    - 2027-01-02: The warning level only shows when there is a warning time. Needs Home Assistant 2026.11.
   domain: automation
   source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/door_light.yaml
   homeassistant:
-    min_version: 2024.10.0
+    min_version: 2026.11.0
   input:
     door_sensor:
       name: Door Sensor
@@ -89,6 +93,10 @@ blueprint:
           name: Warning Level
           description: Brightness during the warning, as a percentage of the normal or night brightness.
           default: 30
+          visible:
+            field: warning_time
+            operator: not_eq
+            value: 0
           selector:
             number:
               min: 1
