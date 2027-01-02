@@ -1,0 +1,301 @@
+blueprint:
+  name: Seasonal Lights
+  description: |
+    Switches Christmas lights and other seasonal lights between two dates, every year again.
+
+    The lights are on in the morning and in the evening while it is dark, or the whole day. They can go off when everybody sleeps or nobody is home. On dates you choose, such as New Year's Eve, they stay on longer.
+
+    Outside the season the automation does nothing, so you can leave it on all year. A light that you switch by hand stays that way until the next moment in the schedule.
+
+    **Changelog**
+
+    - 2027-01-01: First version.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/seasonal_lights.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    lights:
+      name: Lights
+      description: Switches and lights to turn on and off.
+      selector:
+        entity:
+          domain:
+            - switch
+            - light
+          multiple: true
+    season_start:
+      name: First Day
+      description: The year does not matter.
+      default: "2026-12-06"
+      selector:
+        date:
+    season_end:
+      name: Last Day
+      description: The year does not matter. On this day the lights still come on in the evening.
+      default: "2027-01-06"
+      selector:
+        date:
+    times:
+      name: Times
+      icon: mdi:clock-outline
+      input:
+        only_dark:
+          name: Only While It Is Dark
+          description: Turn this off for lights that are on the whole day, such as an indoor tree. They are then on from the morning start, or the evening start when the morning is off, until the evening end.
+          default: true
+          selector:
+            boolean:
+        use_morning:
+          name: On in the Morning
+          default: true
+          selector:
+            boolean:
+        morning_start:
+          name: Morning Start
+          default: "06:00:00"
+          selector:
+            time:
+        morning_end:
+          name: Morning End
+          description: The lights go off when it gets light, and at this time at the latest.
+          default: "10:00:00"
+          selector:
+            time:
+        evening_start:
+          name: Evening Start
+          description: The lights come on when it gets dark, but not before this time. This way they stay off on a dark afternoon.
+          default: "15:30:00"
+          selector:
+            time:
+        evening_end:
+          name: Evening End
+          description: May be after midnight, but must be before the morning start.
+          default: "23:00:00"
+          selector:
+            time:
+        weekend_end:
+          name: Evening End on Friday and Saturday
+          default: "23:30:00"
+          selector:
+            time:
+        late_dates:
+          name: Late Dates
+          description: Evenings with their own end time, as month-day.
+          default:
+            - "12-31"
+          selector:
+            text:
+              multiple: true
+        late_end:
+          name: Evening End on Late Dates
+          default: "02:00:00"
+          selector:
+            time:
+    conditions:
+      name: Darkness, Sleep and Presence
+      icon: mdi:weather-night
+      input:
+        dark_entity:
+          name: Darkness Sensor (optional)
+          description: On when it is dark. Without a sensor it is dark between sunset and sunrise.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+              multiple: true
+        dark_delay:
+          name: Darkness Must Hold For
+          default: 3
+          selector:
+            number:
+              min: 0
+              max: 30
+              unit_of_measurement: min
+        sleep_entity:
+          name: Off While On (optional)
+          description: For example sleep mode.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - schedule
+              multiple: true
+        home_entity:
+          name: Only When Home (optional)
+          description: The lights are only on when one of these is home or on.
+          default: []
+          selector:
+            entity:
+              domain:
+                - person
+                - binary_sensor
+                - input_boolean
+                - group
+              multiple: true
+    actions:
+      name: Extra Actions
+      icon: mdi:star-outline
+      collapsed: true
+      input:
+        on_delay:
+          name: Delay Before the Actions
+          description: Gives lights behind a smart plug time to connect.
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 300
+              unit_of_measurement: s
+        on_actions:
+          name: Actions After Switching On (optional)
+          description: For example a scene or an effect. The variable "period" is "morning" or "evening".
+          default: []
+          selector:
+            action:
+        off_actions:
+          name: Actions After Switching Off (optional)
+          default: []
+          selector:
+            action:
+
+# Queued, so the extra actions are never cut off by the next event.
+mode: queued
+max: 10
+max_exceeded: silent
+
+variables:
+  lights: !input lights
+  season_start: !input season_start
+  season_end: !input season_end
+  only_dark: !input only_dark
+  use_morning: !input use_morning
+  morning_start: !input morning_start
+  morning_end: !input morning_end
+  evening_start: !input evening_start
+  evening_end: !input evening_end
+  weekend_end: !input weekend_end
+  late_dates: !input late_dates
+  late_end: !input late_end
+  dark_entity: !input dark_entity
+  sleep_entity: !input sleep_entity
+  home_entity: !input home_entity
+  on_delay: !input on_delay
+  # "morning", "day", "evening", "closed" or "none" (outside the season).
+  period: >-
+    {% set clock = now().strftime('%H:%M:%S') %}
+    {% set first = season_start[5:10] %}
+    {% set last = season_end[5:10] %}
+    {% set ns = namespace(period='none') %}
+    {% for age in [1, 0] %}
+      {# The evening of yesterday can last until after midnight. #}
+      {% set day = now() - timedelta(days=age) %}
+      {% set date = day.strftime('%m-%d') %}
+      {% set in_season = (first <= date <= last) if first <= last else (date >= first or date <= last) %}
+      {% set end = late_end if date in late_dates else (weekend_end if day.weekday() in [4, 5] else evening_end) %}
+      {% set past_midnight = end < '12:00:00' %}
+      {% if in_season and age == 1 %}
+        {% set ns.period = 'evening' if past_midnight and clock < end else 'closed' %}
+      {% elif in_season and ns.period != 'evening' %}
+        {% if clock >= evening_start %}
+          {% set ns.period = 'evening' if past_midnight or clock < end else 'closed' %}
+        {% elif use_morning and morning_start <= clock < morning_end %}
+          {% set ns.period = 'morning' %}
+        {% elif use_morning and clock >= morning_end %}
+          {% set ns.period = 'day' %}
+        {% else %}
+          {% set ns.period = 'closed' %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.period }}
+  # "unknown" when no darkness sensor works.
+  dark: >-
+    {% if dark_entity | count == 0 %}
+      {{ 'yes' if is_state('sun.sun', 'below_horizon') else 'no' }}
+    {% elif dark_entity | select('is_state', 'on') | list | count > 0 %}
+      yes
+    {% elif dark_entity | select('is_state', 'off') | list | count > 0 %}
+      no
+    {% else %}
+      unknown
+    {% endif %}
+  decision: >-
+    {% if period == 'none' %}
+      none
+    {% elif period == 'closed' or (period == 'day' and only_dark) or sleep_entity | select('is_state', 'on') | list | count > 0 %}
+      turn_off
+    {% elif home_entity | count > 0 and home_entity | select('is_state', ['on', 'home']) | list | count == 0 %}
+      {{ 'none' if home_entity | select('is_state', ['unavailable', 'unknown']) | list else 'turn_off' }}
+    {% elif not only_dark or dark == 'yes' %}
+      turn_on
+    {% elif dark == 'no' %}
+      turn_off
+    {% else %}
+      none
+    {% endif %}
+  to_switch: "{{ lights | select('is_state', 'off' if decision == 'turn_on' else 'on') | list }}"
+
+triggers:
+  - trigger: time
+    at:
+      - !input morning_start
+      - !input morning_end
+      - !input evening_start
+      - !input evening_end
+      - !input weekend_end
+      - !input late_end
+  - trigger: state
+    entity_id: !input dark_entity
+    to:
+      - "on"
+      - "off"
+    for:
+      minutes: !input dark_delay
+  - trigger: sun
+    event: sunset
+    offset: "00:01:00"
+  - trigger: sun
+    event: sunrise
+    offset: "00:01:00"
+  - trigger: state
+    entity_id: !input sleep_entity
+    to:
+      - "on"
+      - "off"
+  - trigger: state
+    entity_id: !input home_entity
+    to:
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: automation_reloaded
+
+conditions:
+  - condition: template
+    value_template: "{{ decision != 'none' and to_switch | count > 0 }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ decision == 'turn_on' }}"
+    then:
+      - action: homeassistant.turn_on
+        target:
+          entity_id: "{{ to_switch }}"
+      - delay:
+          seconds: !input on_delay
+      - alias: Run the actions after switching on
+        choose: []
+        default: !input on_actions
+    else:
+      - action: homeassistant.turn_off
+        target:
+          entity_id: "{{ to_switch }}"
+      - alias: Run the actions after switching off
+        choose: []
+        default: !input off_actions

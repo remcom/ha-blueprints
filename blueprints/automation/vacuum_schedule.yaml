@@ -1,0 +1,420 @@
+blueprint:
+  name: Robot Vacuum Schedule
+  description: |
+    Starts a robot vacuum on fixed days and times, or when something turns on, such as sleep mode at bedtime.
+
+    On some days, for example when you work from home, it can start at a later time. On mopping days it also mops. Create one automation for each vacuum.
+
+    When the room is in use, or something else is in the way, the start waits. When that takes too long, the run is skipped. A restart of Home Assistant while it waits also skips the run.
+
+    **Changelog**
+
+    - 2027-01-01: First version.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/vacuum_schedule.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    vacuum:
+      name: Robot Vacuum
+      selector:
+        entity:
+          domain: vacuum
+    schedule:
+      name: Schedule
+      icon: mdi:calendar-clock
+      input:
+        days:
+          name: Days
+          description: Days with a start at a fixed time. Choose none to only use the start moment below.
+          default:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: mon
+                - label: Tuesday
+                  value: tue
+                - label: Wednesday
+                  value: wed
+                - label: Thursday
+                  value: thu
+                - label: Friday
+                  value: fri
+                - label: Saturday
+                  value: sat
+                - label: Sunday
+                  value: sun
+        start_time:
+          name: Start Time
+          default: "10:00:00"
+          selector:
+            time:
+        later_days:
+          name: Days With a Later Start
+          description: On these days the later time is used instead, for example because you work from home. They must also be chosen under Days.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: mon
+                - label: Tuesday
+                  value: tue
+                - label: Wednesday
+                  value: wed
+                - label: Thursday
+                  value: thu
+                - label: Friday
+                  value: fri
+                - label: Saturday
+                  value: sat
+                - label: Sunday
+                  value: sun
+        later_time:
+          name: Later Start Time
+          default: "20:00:00"
+          selector:
+            time:
+        later_entity:
+          name: Later Start Only When On (optional)
+          description: The later time is only used while this is on, for example a workday sensor. On a holiday the vacuum then starts at the normal time.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+                - calendar
+              multiple: true
+    moment:
+      name: Start Moment
+      icon: mdi:sleep
+      collapsed: true
+      input:
+        start_entity:
+          name: Start When This Turns On (optional)
+          description: For example sleep mode, to clean downstairs at bedtime. This starts the vacuum at most once every 6 hours, on every day of the week.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+              multiple: true
+        moment_after:
+          name: Not Before
+          default: "20:00:00"
+          selector:
+            time:
+        moment_before:
+          name: Not After
+          description: May be after midnight.
+          default: "03:00:00"
+          selector:
+            time:
+    conditions:
+      name: Right Moment
+      icon: mdi:account-clock
+      input:
+        block_entities:
+          name: Not While On (optional)
+          description: For example sleep mode or a guest mode. Do not choose the entity that starts the vacuum.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - schedule
+              multiple: true
+        room_sensors:
+          name: Room Sensors (optional)
+          description: Motion or presence sensors. The vacuum waits until all of them are off.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              multiple: true
+        empty_minutes:
+          name: Room Empty For
+          default: 10
+          selector:
+            number:
+              min: 0
+              max: 120
+              unit_of_measurement: min
+        home_entity:
+          name: Presence (optional)
+          description: Persons or a presence sensor, used by the setting below.
+          default: []
+          selector:
+            entity:
+              domain:
+                - person
+                - binary_sensor
+                - input_boolean
+                - group
+              multiple: true
+        presence_mode:
+          name: Start When
+          default: any
+          selector:
+            select:
+              options:
+                - label: It does not matter who is home
+                  value: any
+                - label: Somebody is home
+                  value: home
+                - label: Nobody is home
+                  value: away
+        max_wait:
+          name: Maximum Wait
+          description: Skip this run when the vacuum could not start within this time.
+          default: 120
+          selector:
+            number:
+              min: 0
+              max: 720
+              step: 5
+              unit_of_measurement: min
+    cleaning:
+      name: Cleaning
+      icon: mdi:broom
+      collapsed: true
+      input:
+        mode_select:
+          name: Cleaning Mode (optional)
+          description: The select entity of the vacuum that chooses between vacuuming and mopping.
+          default: []
+          selector:
+            entity:
+              domain: select
+              multiple: true
+        mop_days:
+          name: Mopping Days
+          description: A start between midnight and 05:00 belongs to the day before.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+                - label: Monday
+                  value: mon
+                - label: Tuesday
+                  value: tue
+                - label: Wednesday
+                  value: wed
+                - label: Thursday
+                  value: thu
+                - label: Friday
+                  value: fri
+                - label: Saturday
+                  value: sat
+                - label: Sunday
+                  value: sun
+        vacuum_option:
+          name: Option for Vacuuming
+          description: Exactly as in the options of the cleaning mode.
+          default: sweeping
+          selector:
+            text:
+        mop_option:
+          name: Option for Mopping Days
+          default: sweeping_and_mopping
+          selector:
+            text:
+        before_actions:
+          name: Actions Before the Start (optional)
+          description: For example set the suction level.
+          default: []
+          selector:
+            action:
+    messages:
+      name: Messages
+      icon: mdi:cellphone-message
+      collapsed: true
+      input:
+        notify_entity:
+          name: Phones (optional)
+          description: You get a message when the vacuum does not start or reports an error.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        notify_skipped:
+          name: Message When a Run Is Skipped
+          default: false
+          selector:
+            boolean:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  vacuum: !input vacuum
+  days: !input days
+  later_days: !input later_days
+  later_entity: !input later_entity
+  moment_after: !input moment_after
+  moment_before: !input moment_before
+  block_entities: !input block_entities
+  room_sensors: !input room_sensors
+  empty_minutes: !input empty_minutes
+  home_entity: !input home_entity
+  presence_mode: !input presence_mode
+  mode_select: !input mode_select
+  mop_days: !input mop_days
+  vacuum_option: !input vacuum_option
+  mop_option: !input mop_option
+  phones: !input notify_entity
+  notify_skipped: !input notify_skipped
+  weekdays:
+    - mon
+    - tue
+    - wed
+    - thu
+    - fri
+    - sat
+    - sun
+  today: "{{ weekdays[now().weekday()] }}"
+  mop_today: "{{ weekdays[(now() - timedelta(hours=5)).weekday()] in mop_days }}"
+  later_today: >-
+    {{ today in later_days
+    and (later_entity | count == 0 or later_entity | select('is_state', 'on') | list | count > 0) }}
+  wanted: >-
+    {% if trigger.id == 'normal' %}
+      {{ today in days and not later_today }}
+    {% elif trigger.id == 'later' %}
+      {{ today in days and later_today }}
+    {% elif trigger.id == 'moment' %}
+      {% set clock = now().strftime('%H:%M:%S') %}
+      {% set last = as_timestamp(this.attributes.last_triggered, 0) %}
+      {{ ((moment_after <= clock < moment_before) if moment_after <= moment_before
+      else (clock >= moment_after or clock < moment_before))
+      and as_timestamp(now()) - last > 21600 }}
+    {% else %}
+      {{ phones | count > 0 }}
+    {% endif %}
+
+triggers:
+  - trigger: time
+    at: !input start_time
+    id: normal
+  - trigger: time
+    at: !input later_time
+    id: later
+  - trigger: state
+    entity_id: !input start_entity
+    from: "off"
+    to: "on"
+    id: moment
+  - trigger: state
+    entity_id: !input vacuum
+    to: error
+    for:
+      minutes: 1
+    id: error
+
+conditions:
+  - condition: template
+    value_template: "{{ wanted }}"
+  - alias: The vacuum is not cleaning already
+    condition: template
+    value_template: "{{ trigger.id == 'error' or states(vacuum) not in ['cleaning', 'returning'] }}"
+
+actions:
+  - alias: Report an error of the vacuum
+    if:
+      - condition: trigger
+        id: error
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: !input notify_entity
+        data:
+          title: "{{ state_attr(vacuum, 'friendly_name') or vacuum }}"
+          message: The vacuum has an error and needs help.
+        continue_on_error: true
+      - stop: Reported the error
+  - alias: Wait for the right moment
+    wait_template: >-
+      {% set limit = now() - timedelta(minutes=empty_minutes) %}
+      {% set used = namespace(room=false) %}
+      {% for sensor in room_sensors if states[sensor] %}
+        {% if is_state(sensor, 'on') or (is_state(sensor, 'off') and states[sensor].last_changed > limit) %}
+          {% set used.room = true %}
+        {% endif %}
+      {% endfor %}
+      {% set home = home_entity | select('is_state', ['on', 'home']) | list | count > 0 %}
+      {{ states(vacuum) in ['docked', 'idle', 'paused']
+      and block_entities | select('is_state', 'on') | list | count == 0
+      and not used.room
+      and (presence_mode == 'any' or home_entity | count == 0 or home == (presence_mode == 'home')) }}
+    timeout:
+      minutes: !input max_wait
+  - alias: It took too long
+    if:
+      - condition: template
+        value_template: "{{ not wait.completed }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ notify_skipped and phones | count > 0 }}"
+        then:
+          - action: notify.send_message
+            target:
+              entity_id: !input notify_entity
+            data:
+              title: "{{ state_attr(vacuum, 'friendly_name') or vacuum }}"
+              message: >-
+                {% if states(vacuum) in ['docked', 'idle', 'paused'] %}
+                  Cleaning was skipped, because there was no good moment.
+                {% else %}
+                  Cleaning was skipped, because the vacuum was not ready ({{ states(vacuum) }}).
+                {% endif %}
+            continue_on_error: true
+      - stop: No good moment to clean
+  - alias: Choose between vacuuming and mopping
+    if:
+      - condition: template
+        value_template: "{{ mode_select | count > 0 }}"
+    then:
+      - action: select.select_option
+        target:
+          entity_id: !input mode_select
+        data:
+          option: "{{ mop_option if mop_today else vacuum_option }}"
+        continue_on_error: true
+  - alias: Run the actions before the start
+    choose: []
+    default: !input before_actions
+  - action: vacuum.start
+    target:
+      entity_id: !input vacuum
+    continue_on_error: true
+  - alias: Check that it really started
+    wait_template: "{{ states(vacuum) not in ['docked', 'idle', 'paused', 'error', 'unavailable', 'unknown'] }}"
+    timeout:
+      minutes: 3
+  - if:
+      - condition: template
+        value_template: "{{ not wait.completed and phones | count > 0 }}"
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: !input notify_entity
+        data:
+          title: "{{ state_attr(vacuum, 'friendly_name') or vacuum }}"
+          message: The vacuum did not start.
+        continue_on_error: true

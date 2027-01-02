@@ -7,6 +7,7 @@ body:
     attributes:
       label: Blueprint
       options:
+        - appliance_cheapest_start
         - appliance_finished
         - backyard-lights
         - colors
@@ -16,9 +17,13 @@ body:
         - lock
         - motion_switch_control
         - mower
+        - presence_simulation
         - ring_keypad_alarmo
         - room_dimmer_zha_hue
         - room_motion_adaptive_lighting
+        - seasonal_lights
+        - switch_off_unused
+        - vacuum_schedule
     validations:
       required: true
   - type: input

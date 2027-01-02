@@ -1,0 +1,213 @@
+blueprint:
+  name: Switch Off When Unused
+  description: |
+    Turns off a switch or light that nobody uses, for example the power of a desk, a charger or a compressor.
+
+    Unused means that the power stays low and there is no motion for a while. You can use both or only one of them. A maximum time on is also possible, with or without those sensors.
+
+    Create one automation for each device. After a restart of Home Assistant the times start again.
+
+    **Changelog**
+
+    - 2027-01-01: First version.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/switch_off_unused.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    device:
+      name: Switch or Light
+      description: What to turn off.
+      selector:
+        entity:
+          domain:
+            - switch
+            - light
+            - fan
+            - input_boolean
+    unused:
+      name: Unused
+      icon: mdi:sleep
+      input:
+        power_sensor:
+          name: Power Sensor (optional)
+          description: The device is only unused when this power is low. When the sensor does not work, the device stays on.
+          default: []
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+              multiple: true
+        low_power:
+          name: Low Power
+          description: Below this power the device is not in use. Choose a value above the standby power.
+          default: 20
+          selector:
+            number:
+              min: 0.5
+              max: 1000
+              step: 0.5
+              unit_of_measurement: W
+              mode: box
+        room_sensors:
+          name: Room Sensors (optional)
+          description: The device is only unused when all these motion or presence sensors are off.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              multiple: true
+        unused_time:
+          name: Unused For
+          description: How long the device must be unused before it goes off.
+          default:
+            minutes: 30
+          selector:
+            duration:
+    maximum:
+      name: Maximum Time On
+      icon: mdi:timer-outline
+      input:
+        max_on:
+          name: Maximum Time On
+          description: Turn the device off after this time, also when it is in use. Checked every minute. Set it to 0 for no maximum.
+          default:
+            minutes: 0
+          selector:
+            duration:
+    extra:
+      name: Exceptions and Warning
+      icon: mdi:tune
+      collapsed: true
+      input:
+        hold_entities:
+          name: Keep On While On (optional)
+          description: While one of these is on, the device never goes off, also not after the maximum time.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - schedule
+                - switch
+              multiple: true
+        warning_actions:
+          name: Warning (optional)
+          description: Actions to run shortly before an unused device goes off, for example a message. The maximum time has no warning.
+          default: []
+          selector:
+            action:
+        warning_time:
+          name: Warning Time
+          description: How long before the switch-off the warning runs.
+          default: 60
+          selector:
+            number:
+              min: 0
+              max: 600
+              unit_of_measurement: s
+              mode: box
+        after_actions:
+          name: Actions After Switching Off (optional)
+          default: []
+          selector:
+            action:
+
+# A new period without use replaces the running one. Everything else is stopped by the condition and leaves it alone.
+mode: restart
+
+variables:
+  device: !input device
+  power_sensors: !input power_sensor
+  low_power: !input low_power
+  room_sensors: !input room_sensors
+  hold_entities: !input hold_entities
+  unused_time: !input unused_time
+  max_on: !input max_on
+  warning_time: !input warning_time
+  unused_seconds: "{{ timedelta(**unused_time).total_seconds() | int }}"
+  max_seconds: "{{ timedelta(**max_on).total_seconds() | int }}"
+  warning_seconds: "{{ [warning_time, unused_seconds] | min }}"
+  too_long: >-
+    {{ max_seconds > 0 and is_state(device, 'on')
+    and as_timestamp(now()) - as_timestamp(states[device].last_changed) >= max_seconds
+    and hold_entities | select('is_state', 'on') | list | count == 0 }}
+  # A power sensor that does not work counts as in use.
+  unused: >-
+    {{ is_state(device, 'on')
+    and power_sensors | count + room_sensors | count > 0
+    and power_sensors | map('states') | map('float', 999999) | select('>=', low_power) | list | count == 0
+    and room_sensors | select('is_state', 'on') | list | count == 0
+    and hold_entities | select('is_state', 'on') | list | count == 0 }}
+
+triggers:
+  - trigger: state
+    entity_id: !input device
+    to: "on"
+    id: device
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    below: !input low_power
+    id: power
+  - trigger: state
+    entity_id: !input room_sensors
+    to: "off"
+    id: room
+  - trigger: state
+    entity_id: !input hold_entities
+    to: "off"
+    id: hold
+  - trigger: homeassistant
+    event: start
+    id: started
+  - trigger: event
+    event_type: automation_reloaded
+    id: reloaded
+  - trigger: time_pattern
+    minutes: "*"
+    id: minute
+
+conditions:
+  - condition: template
+    value_template: "{{ too_long if trigger.id == 'minute' else unused }}"
+
+actions:
+  - alias: Wait until the device has been unused for long enough
+    if:
+      - condition: template
+        value_template: "{{ trigger.id != 'minute' }}"
+    then:
+      - wait_template: >-
+          {{ not (is_state(device, 'on')
+          and power_sensors | map('states') | map('float', 999999) | select('>=', low_power) | list | count == 0
+          and room_sensors | select('is_state', 'on') | list | count == 0
+          and hold_entities | select('is_state', 'on') | list | count == 0) }}
+        timeout:
+          seconds: "{{ unused_seconds - warning_seconds }}"
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed }}"
+        then:
+          - stop: The device is in use again
+      - alias: Run the warning
+        choose: []
+        default: !input warning_actions
+      - wait_template: >-
+          {{ not (is_state(device, 'on')
+          and power_sensors | map('states') | map('float', 999999) | select('>=', low_power) | list | count == 0
+          and room_sensors | select('is_state', 'on') | list | count == 0
+          and hold_entities | select('is_state', 'on') | list | count == 0) }}
+        timeout:
+          seconds: "{{ warning_seconds }}"
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed }}"
+        then:
+          - stop: The device is in use again
+  - action: homeassistant.turn_off
+    target:
+      entity_id: !input device
+  - alias: Run the actions after switching off
+    choose: []
+    default: !input after_actions

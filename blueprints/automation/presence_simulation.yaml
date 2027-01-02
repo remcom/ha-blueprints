@@ -1,0 +1,403 @@
+blueprint:
+  name: Presence Simulation
+  description: |
+    Makes the house look lived in on dark evenings while nobody is home.
+
+    In the evening one or more living areas are lit, and the light moves to another room now and then. In between there are short visits to, for example, the toilet or the hallway. Around bedtime the light follows a fixed route through the house and everything goes off. All times vary a little, so no evening is the same.
+
+    When somebody comes home, the simulation stops at once and its lights go off. Rooms of Room Motion Adaptive Lighting can be paused, so that their motion automation does not take over the lights.
+
+    **Changelog**
+
+    - 2027-01-01: First version.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/presence_simulation.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    home_entity:
+      name: Presence
+      description: Persons or a presence sensor. The simulation only runs when all of them are away or off.
+      selector:
+        entity:
+          domain:
+            - person
+            - binary_sensor
+            - input_boolean
+            - group
+          multiple: true
+    main_lights:
+      name: Evening Lights
+      description: Lights in rooms where you spend the evening. For a room with more than one light, use a light group.
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    rooms:
+      name: Other Rooms
+      icon: mdi:home-outline
+      input:
+        short_lights:
+          name: Short Visits (optional)
+          description: Rooms you only visit for a few minutes, such as the toilet, hallway or kitchen.
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        bedtime_lights:
+          name: Bedtime Route (optional)
+          description: The lights you pass when you go to bed. Choose them in the right order, for example landing, bathroom, bedroom.
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        pause_modes:
+          name: Rooms to Pause (optional)
+          description: The input_select helpers of Room Motion Adaptive Lighting for these rooms. They need the option disabled. They are set to disabled during the simulation, and back to auto when it ends or somebody comes home.
+          default: []
+          selector:
+            entity:
+              domain: input_select
+              multiple: true
+    when:
+      name: When
+      icon: mdi:clock-outline
+      input:
+        away_minutes:
+          name: Away For
+          description: The simulation starts when nobody has been home for this long.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 1440
+              unit_of_measurement: min
+              mode: box
+        start_time:
+          name: Not Before
+          description: The simulation starts when it is dark, but not before this time.
+          default: "17:00:00"
+          selector:
+            time:
+        bedtime:
+          name: Bedtime
+          description: May be after midnight.
+          default: "23:00:00"
+          selector:
+            time:
+        bedtime_variation:
+          name: Bedtime Variation
+          description: Bedtime is at most this much earlier or later.
+          default: 25
+          selector:
+            number:
+              min: 0
+              max: 90
+              unit_of_measurement: min
+        dark_entity:
+          name: Darkness Sensor (optional)
+          description: On when it is dark. Without a sensor it is dark between sunset and sunrise.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+              multiple: true
+        enable_entity:
+          name: Only While On (optional)
+          description: For example a vacation mode. Without it, the simulation runs on every evening you are away.
+          default: []
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - calendar
+              multiple: true
+    behavior:
+      name: Behavior
+      icon: mdi:lightbulb-group-outline
+      collapsed: true
+      input:
+        max_main:
+          name: Evening Lights at the Same Time
+          description: There are between one and this many evening lights on.
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 6
+        stay_min:
+          name: Shortest Stay
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 120
+              unit_of_measurement: min
+        stay_max:
+          name: Longest Stay
+          default: 60
+          selector:
+            number:
+              min: 5
+              max: 240
+              unit_of_measurement: min
+        visit_chance:
+          name: Chance of a Short Visit
+          description: The chance of one short visit during each stay.
+          default: 50
+          selector:
+            number:
+              min: 0
+              max: 100
+              unit_of_measurement: "%"
+        brightness_min:
+          name: Lowest Brightness
+          default: 40
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+        brightness_max:
+          name: Highest Brightness
+          default: 80
+          selector:
+            number:
+              min: 1
+              max: 100
+              unit_of_measurement: "%"
+
+# One run is one evening. Everything is read from the states, so the simulation goes on after a restart of Home
+# Assistant.
+mode: single
+max_exceeded: silent
+
+variables:
+  home_entity: !input home_entity
+  main_lights: !input main_lights
+  short_lights: !input short_lights
+  bedtime_lights: !input bedtime_lights
+  pause_modes: !input pause_modes
+  away_minutes: !input away_minutes
+  start_time: !input start_time
+  bedtime: !input bedtime
+  bedtime_variation: !input bedtime_variation
+  dark_entity: !input dark_entity
+  enable_entity: !input enable_entity
+  max_main: !input max_main
+  stay_min: !input stay_min
+  stay_max: !input stay_max
+  visit_chance: !input visit_chance
+  brightness_min: !input brightness_min
+  brightness_max: !input brightness_max
+  all_lights: "{{ (main_lights + short_lights + bedtime_lights) | unique | list }}"
+  # Only "off" and states like "not_home" count as away. A tracker that does not work does not start the simulation.
+  away: >-
+    {{ home_entity | select('is_state', ['on', 'home', 'unavailable', 'unknown']) | list | count == 0 }}
+  away_long: >-
+    {% set ns = namespace(since=0) %}
+    {% for entity in home_entity if states[entity] %}
+      {% set ns.since = [ns.since, as_timestamp(states[entity].last_changed)] | max %}
+    {% endfor %}
+    {{ away and as_timestamp(now()) - ns.since >= away_minutes * 60 }}
+  # Bedtime of this evening as a timestamp, or 0 outside the evening.
+  bedtime_today: >-
+    {% set current = as_timestamp(now()) %}
+    {% set ns = namespace(bedtime=0) %}
+    {% for day in [-1, 0] %}
+      {% set start = as_timestamp(today_at(start_time) + timedelta(days=day)) %}
+      {% set end = as_timestamp(today_at(bedtime) + timedelta(days=day + (1 if bedtime <= start_time else 0))) %}
+      {% if start <= current < end %}
+        {% set ns.bedtime = end %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.bedtime }}
+  dark: >-
+    {{ dark_entity | select('is_state', 'on') | list | count > 0 if dark_entity
+    else is_state('sun.sun', 'below_horizon') }}
+  # Not in the last part of the evening, so a run that ended early does not start again.
+  may_start: >-
+    {{ away_long and dark and bedtime_today > 0
+    and as_timestamp(now()) < bedtime_today - bedtime_variation * 60
+    and (enable_entity | count == 0 or enable_entity | select('is_state', 'on') | list | count > 0) }}
+
+triggers:
+  - trigger: time_pattern
+    minutes: /5
+    id: tick
+  - trigger: state
+    entity_id: !input home_entity
+    not_from:
+      - unavailable
+      - unknown
+    to:
+      - "on"
+      - home
+    id: arrived
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% set first_home = trigger.id == 'arrived'
+        and home_entity | select('is_state', ['on', 'home']) | list | count == 1 %}
+      {{ may_start or ((first_home or (away_long and bedtime_today == 0))
+      and pause_modes | select('is_state', 'disabled') | list | count > 0) }}
+
+actions:
+  - alias: A restart interrupted the simulation, so clean up when somebody comes home or after bedtime
+    if:
+      - condition: template
+        value_template: "{{ not may_start }}"
+    then:
+      - action: light.turn_off
+        target:
+          entity_id: "{{ all_lights }}"
+        continue_on_error: true
+      - action: input_select.select_option
+        target:
+          entity_id: "{{ pause_modes | select('is_state', 'disabled') | list }}"
+        data:
+          option: auto
+      - stop: The rooms are back to auto
+  - variables:
+      end: "{{ bedtime_today + range((-bedtime_variation * 60) | int, (bedtime_variation * 60) | int + 1) | random }}"
+  - alias: Pause the motion lighting
+    if:
+      - condition: template
+        value_template: "{{ pause_modes | count > 0 }}"
+    then:
+      - action: input_select.select_option
+        target:
+          entity_id: !input pause_modes
+        data:
+          option: disabled
+        continue_on_error: true
+  - alias: The evening
+    repeat:
+      while:
+        - condition: template
+          value_template: >-
+            {{ as_timestamp(now()) < end
+            and (enable_entity | count == 0 or enable_entity | select('is_state', 'on') | list | count > 0)
+            and home_entity | select('is_state', ['on', 'home']) | list | count == 0 }}
+      sequence:
+        - variables:
+            active: "{{ main_lights | select('is_state', 'on') | list }}"
+            # At least one other light than before, when there is a choice.
+            chosen: >-
+              {% set ns = namespace(left=main_lights | reject('in', active) | list, chosen=[]) %}
+              {% if ns.left | count == 0 %}
+                {% set ns.left = main_lights %}
+              {% endif %}
+              {% for i in range(range(1, [max_main | int, main_lights | count] | min + 1) | random) %}
+                {% if ns.left | count > 0 %}
+                  {% set pick = ns.left | random %}
+                  {% set ns.chosen = ns.chosen + [pick] %}
+                  {% set ns.left = main_lights | reject('in', ns.chosen) | list %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.chosen }}
+            to_turn_on: "{{ chosen | reject('in', active) | list }}"
+            to_turn_off: "{{ active | reject('in', chosen) | list }}"
+            stay: >-
+              {% set longest = [stay_min, stay_max] | max * 60 %}
+              {{ [range([stay_min, stay_max] | min * 60, longest + 1) | random, [end - as_timestamp(now()), 1] | max] | min }}
+            visit: >-
+              {{ short_lights | reject('in', chosen) | list | random
+              if short_lights | reject('in', chosen) | list and range(100) | random < visit_chance else '' }}
+            visit_after: "{{ range(20, 61) | random / 100 * stay }}"
+        - if:
+            - condition: template
+              value_template: "{{ to_turn_on | count > 0 }}"
+          then:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ to_turn_on }}"
+              data:
+                brightness_pct: >-
+                  {{ range([brightness_min, brightness_max] | min, [brightness_min, brightness_max] | max + 1) | random }}
+              continue_on_error: true
+        - if:
+            - condition: template
+              value_template: "{{ to_turn_off | count > 0 }}"
+          then:
+            - delay:
+                seconds: "{{ range(3, 40) | random }}"
+            - action: light.turn_off
+              target:
+                entity_id: "{{ to_turn_off }}"
+              continue_on_error: true
+        - alias: Stay in this room
+          wait_template: "{{ home_entity | select('is_state', ['on', 'home']) | list | count > 0 }}"
+          timeout:
+            seconds: "{{ visit_after if visit else stay }}"
+        - alias: A short visit to another room
+          if:
+            - condition: template
+              value_template: "{{ visit != '' and not wait.completed }}"
+          then:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ visit }}"
+              data:
+                brightness_pct: !input brightness_max
+              continue_on_error: true
+            - wait_template: "{{ home_entity | select('is_state', ['on', 'home']) | list | count > 0 }}"
+              timeout:
+                seconds: "{{ range(90, 420) | random }}"
+            - action: light.turn_off
+              target:
+                entity_id: "{{ visit }}"
+              continue_on_error: true
+            - wait_template: "{{ home_entity | select('is_state', ['on', 'home']) | list | count > 0 }}"
+              timeout:
+                seconds: "{{ stay - visit_after }}"
+  - alias: The way to bed
+    repeat:
+      for_each: "{{ bedtime_lights }}"
+      sequence:
+        - if:
+            - condition: template
+              value_template: "{{ home_entity | select('is_state', ['on', 'home']) | list | count == 0 }}"
+          then:
+            - action: light.turn_on
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                brightness_pct: !input brightness_max
+              continue_on_error: true
+            - delay:
+                seconds: "{{ range(5, 20) | random }}"
+            - variables:
+                others: "{{ all_lights | reject('eq', repeat.item) | select('is_state', 'on') | list }}"
+            - if:
+                - condition: template
+                  value_template: "{{ others | count > 0 }}"
+              then:
+                - action: light.turn_off
+                  target:
+                    entity_id: "{{ others }}"
+                  continue_on_error: true
+            - wait_template: "{{ home_entity | select('is_state', ['on', 'home']) | list | count > 0 }}"
+              timeout:
+                seconds: "{{ range(120, 600) | random }}"
+  - alias: Everything off
+    action: light.turn_off
+    target:
+      entity_id: "{{ all_lights }}"
+    continue_on_error: true
+  - alias: Give the rooms back
+    if:
+      - condition: template
+        value_template: "{{ pause_modes | select('is_state', 'disabled') | list | count > 0 }}"
+    then:
+      - action: input_select.select_option
+        target:
+          entity_id: "{{ pause_modes | select('is_state', 'disabled') | list }}"
+        data:
+          option: auto

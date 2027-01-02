@@ -1,0 +1,666 @@
+blueprint:
+  name: Appliance Cheapest Start
+  description: |
+    Starts a dishwasher, washing machine or dryer at the cheapest moment, and checks that it really started.
+
+    Load the appliance and turn on the ready switch. The blueprint adds up the price of the whole program for every possible start time and waits for the cheapest one. It keeps looking until the start, so the plan moves along when new prices come in.
+
+    Optional: be finished before a fixed time, quiet hours, a solar forecast that makes sunny hours cheaper, and an immediate start on solar surplus or a full home battery.
+
+    The ready switch goes off when the appliance runs. Turn it off yourself to cancel.
+
+    Without usable prices the appliance starts at the last possible moment, so it is never forgotten.
+
+    **Changelog**
+
+    - 2027-01-01: First version.
+  domain: automation
+  source_url: https://github.com/remcom/ha-blueprints/blob/main/blueprints/automation/appliance_cheapest_start.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    ready_switch:
+      name: Ready Switch
+      description: Toggle helper that you turn on when the appliance is loaded and may start.
+      selector:
+        entity:
+          domain: input_boolean
+    price_sensor:
+      name: Price Sensor
+      description: A sensor with a list of prices per hour or per quarter in its attributes. It may contain predicted prices, which lets the blueprint look further ahead.
+      selector:
+        entity:
+          domain: sensor
+    start_actions:
+      name: Start Actions
+      description: What starts the appliance, for example pressing its start button.
+      selector:
+        action:
+    program:
+      name: Program
+      icon: mdi:washing-machine
+      input:
+        program_minutes:
+          name: Program Duration
+          description: Rounded up to quarters of an hour.
+          default: 120
+          selector:
+            number:
+              min: 15
+              max: 480
+              step: 5
+              unit_of_measurement: min
+              mode: box
+        program_profile:
+          name: Energy Use
+          description: When the program uses most of its energy. Those parts count more in the price.
+          default: even
+          selector:
+            select:
+              options:
+                - label: Even
+                  value: even
+                - label: Mostly at the start (washing machine)
+                  value: start
+                - label: At the start and near the end (dishwasher)
+                  value: start_end
+    timing:
+      name: Timing
+      icon: mdi:clock-outline
+      input:
+        max_wait:
+          name: Maximum Wait
+          description: The appliance starts at most this long after you turned on the ready switch. A restart of Home Assistant starts this time again.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 36
+              unit_of_measurement: h
+        use_finish_time:
+          name: Use a Finish Time
+          default: false
+          selector:
+            boolean:
+        finish_time:
+          name: Finished Before
+          description: Only used when the switch above is on. When the program no longer fits before this time, the time of the next day counts.
+          default: "07:00:00"
+          selector:
+            time:
+        quiet_from:
+          name: Quiet Hours From
+          description: The program never runs during the quiet hours, not even partly. They go before the finish time and the maximum wait. Use the same time twice for no quiet hours.
+          default: "00:00:00"
+          selector:
+            time:
+        quiet_to:
+          name: Quiet Hours To
+          default: "00:00:00"
+          selector:
+            time:
+        min_saving:
+          name: Minimum Saving
+          description: Do not wait when a later start saves less than this.
+          default: 3
+          selector:
+            number:
+              min: 0
+              max: 50
+              unit_of_measurement: "%"
+        blocking_entities:
+          name: Wait While On (optional)
+          description: The appliance does not start while one of these is on, for example because another large appliance is running. It starts as soon as possible after that.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+                - switch
+              multiple: true
+    check:
+      name: Check the Start
+      icon: mdi:check-circle-outline
+      input:
+        power_sensor:
+          name: Power Sensor (optional)
+          description: The power the appliance uses now. With this sensor the blueprint checks the start, and it turns the ready switch off when you start the appliance yourself.
+          default: []
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+              multiple: true
+        running_power:
+          name: Running Power
+          description: Above this power the appliance is running. Choose a value above the power it uses when it is on but not started.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 200
+              unit_of_measurement: W
+              mode: box
+        check_minutes:
+          name: Time to Start
+          description: The start failed when the power is still low after this time.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 30
+              unit_of_measurement: min
+        retries:
+          name: Extra Attempts
+          description: Keep this at 0 when a second press on the start button pauses or stops the appliance.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 3
+        failed_actions:
+          name: Actions After a Failed Start (optional)
+          default: []
+          selector:
+            action:
+    solar:
+      name: Solar and Battery
+      icon: mdi:solar-power
+      collapsed: true
+      input:
+        surplus_sensor:
+          name: Solar Surplus (optional)
+          description: Sensor in watts that is positive when you have solar power left. The appliance starts at once when there is enough, without waiting for the cheapest moment.
+          default: []
+          selector:
+            entity:
+              domain: sensor
+              device_class: power
+              multiple: true
+        surplus_power:
+          name: Needed Surplus
+          default: 1500
+          selector:
+            number:
+              min: 100
+              max: 10000
+              step: 50
+              unit_of_measurement: W
+              mode: box
+        surplus_minutes:
+          name: Surplus Must Hold For
+          description: Prevents a start on a short sunny spell. Also used for the battery.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 30
+              unit_of_measurement: min
+        battery_sensor:
+          name: Home Battery Level (optional)
+          description: The appliance also starts at once when the battery is this full and the sun is up, because more solar power would go to the grid.
+          default: []
+          selector:
+            entity:
+              domain: sensor
+              device_class: battery
+              multiple: true
+        battery_level:
+          name: Battery Is Full Above
+          default: 95
+          selector:
+            number:
+              min: 10
+              max: 100
+              unit_of_measurement: "%"
+        solar_forecast:
+          name: Solar Forecast (optional)
+          description: The Solcast PV Forecast sensors for today and tomorrow. Hours with expected solar power count as cheaper.
+          default: []
+          selector:
+            entity:
+              domain: sensor
+              multiple: true
+        appliance_power:
+          name: Average Power of the Appliance
+          description: Used to see how much of the program the sun can cover.
+          default: 800
+          selector:
+            number:
+              min: 100
+              max: 4000
+              step: 50
+              unit_of_measurement: W
+              mode: box
+        base_load:
+          name: Power of the Rest of the House
+          description: This part of the expected solar power is not available for the appliance.
+          default: 400
+          selector:
+            number:
+              min: 0
+              max: 5000
+              step: 50
+              unit_of_measurement: W
+              mode: box
+        solar_value:
+          name: Value of Your Own Solar Power
+          description: What you get for solar power you sell, as a percentage of the price you pay. Use 0 when you get nothing and 100 with net metering.
+          default: 40
+          selector:
+            number:
+              min: 0
+              max: 100
+              unit_of_measurement: "%"
+    messages:
+      name: Messages and Display
+      icon: mdi:cellphone-message
+      collapsed: true
+      input:
+        planned_helper:
+          name: Planned Start (optional)
+          description: Date and time helper that shows the planned start. It also lets the blueprint catch up when Home Assistant was off at that moment.
+          default: []
+          selector:
+            entity:
+              domain: input_datetime
+              multiple: true
+        notify_entity:
+          name: Phones (optional)
+          description: You always get a message when the start failed.
+          default: []
+          selector:
+            entity:
+              domain: notify
+              multiple: true
+        appliance_name:
+          name: Appliance Name
+          description: Title of the messages.
+          default: Appliance
+          selector:
+            text:
+        notify_planned:
+          name: Message With the Planned Start
+          description: Sent when you turn on the ready switch.
+          default: true
+          selector:
+            boolean:
+        notify_started:
+          name: Message When Started
+          default: false
+          selector:
+            boolean:
+    price_format:
+      name: Price Format
+      icon: mdi:code-json
+      collapsed: true
+      input:
+        price_attributes:
+          name: Attributes With Prices
+          description: The blueprint uses every attribute in this list that the price sensor has. Most price sensors work with the default.
+          default:
+            - data
+            - raw_today
+            - raw_tomorrow
+            - prices
+            - prices_today
+            - prices_tomorrow
+            - forecast
+            - outlook_hours
+          selector:
+            text:
+              multiple: true
+
+mode: single
+max_exceeded: silent
+
+trace:
+  stored_traces: 10
+
+variables:
+  ready_switch: !input ready_switch
+  price_sensor: !input price_sensor
+  price_attributes: !input price_attributes
+  program_minutes: !input program_minutes
+  program_profile: !input program_profile
+  max_wait: !input max_wait
+  use_finish_time: !input use_finish_time
+  finish_time: !input finish_time
+  quiet_from: !input quiet_from
+  quiet_to: !input quiet_to
+  min_saving: !input min_saving
+  blocking_entities: !input blocking_entities
+  power_sensors: !input power_sensor
+  running_power: !input running_power
+  check_minutes: !input check_minutes
+  retries: !input retries
+  surplus_sensors: !input surplus_sensor
+  surplus_power: !input surplus_power
+  surplus_minutes: !input surplus_minutes
+  battery_sensors: !input battery_sensor
+  battery_level: !input battery_level
+  solar_forecast: !input solar_forecast
+  appliance_power: !input appliance_power
+  base_load: !input base_load
+  solar_value: !input solar_value
+  planned_helpers: !input planned_helper
+  phones: !input notify_entity
+  notify_planned: !input notify_planned
+  notify_started: !input notify_started
+  # The best start, worked out again on every run. Nothing is remembered, so a restart cannot lose the plan.
+  #   start:  timestamp of the chosen quarter, or none when no quarter is allowed
+  #   due:    that quarter has begun
+  #   priced: chosen on price, not because the time ran out
+  #   saving: percentage cheaper than starting now
+  #   quiet:  the program cannot run now because of the quiet hours
+  plan: >-
+    {% if not is_state(ready_switch, 'on') %}
+      {{ {'start': none, 'due': false, 'priced': false, 'saving': 0, 'quiet': false} }}
+    {% else %}
+      {% set quarter = 900 %}
+      {% set current = as_timestamp(now()) %}
+      {% set first = (current // quarter) * quarter %}
+      {% set length = (program_minutes / 15) | round(0, 'ceil') | int %}
+      {% set horizon = 192 %}
+      {# A start now ends a bit later than the quarter suggests. #}
+      {% set extra = 1 if current - first >= 60 else 0 %}
+
+      {# Read the price rows. Most integrations use one of these names for the start and the price. #}
+      {% set start_keys = ['start', 'start_time', 'period_start', 'startsAt', 'starts_at', 'from', 'datetime', 'time', 'hour'] %}
+      {% set price_keys = ['price_per_kwh', 'total', 'total_ct_kwh', 'electricity_price', 'value', 'price_mean', 'price'] %}
+      {% set ns = namespace(rows=[], solar_rows=[], gap=3600, prices=[], solar=[]) %}
+      {% for name in price_attributes %}
+        {% set rows = state_attr(price_sensor, name) %}
+        {% if rows is sequence and rows is not string and rows is not mapping %}
+          {% for row in rows if row is mapping %}
+            {% set start_key = start_keys | select('in', row) | first | default('') %}
+            {% set price_key = price_keys | select('in', row) | first | default('') %}
+            {% if start_key and price_key %}
+              {% set at = as_timestamp(row[start_key], none) %}
+              {% set price = row[price_key] | float(none) %}
+              {% if at is not none and price is not none %}
+                {% set ns.rows = ns.rows + [(at, price)] %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endfor %}
+      {# The smallest distance between two rows tells whether the prices are per quarter or per hour. #}
+      {% set times = ns.rows | map(attribute=0) | unique | sort | list %}
+      {% for at in times[1:] %}
+        {% set ns.gap = [ns.gap, at - times[loop.index0]] | min %}
+      {% endfor %}
+      {% for at, price in ns.rows if at > first - 3600 %}
+        {% for part in range([(ns.gap // quarter) | int, 1] | max) %}
+          {% set ns.prices = ns.prices + [(at + part * quarter, price)] %}
+        {% endfor %}
+      {% endfor %}
+      {% set prices = dict(ns.prices) %}
+
+      {# Solcast gives the average power in kW per half hour. #}
+      {% for sensor in solar_forecast %}
+        {% for row in state_attr(sensor, 'detailedForecast') or [] %}
+          {% set at = as_timestamp(row.period_start, none) %}
+          {% if at is not none and at > first - 1800 %}
+            {% set power = row.pv_estimate | float(0) * 1000 %}
+            {% set ns.solar = ns.solar + [(at, power), (at + quarter, power)] %}
+          {% endif %}
+        {% endfor %}
+      {% endfor %}
+      {% set solar = dict(ns.solar) %}
+
+      {# The price and the quiet hours for each quarter from now. Solar power replaces part of the bought power. #}
+      {% set from = quiet_from[:5] %}
+      {% set to = quiet_to[:5] %}
+      {% set ns.costs = [] %}
+      {% set ns.quiet = [] %}
+      {% for i in range(horizon + length + 1) %}
+        {% set at = first + i * quarter %}
+        {% set price = prices.get(at) %}
+        {% if price is not none and price > 0 %}
+          {% set cover = [[(solar.get(at, 0) - base_load) / appliance_power, 0] | max, 1] | min %}
+          {% set price = price * (1 - cover * (1 - solar_value / 100)) %}
+        {% endif %}
+        {% set ns.costs = ns.costs + [price] %}
+        {% set clock = at | timestamp_custom('%H:%M') %}
+        {% set ns.quiet = ns.quiet + [(from <= clock < to) if from <= to else (clock >= from or clock < to)] %}
+      {% endfor %}
+
+      {# The parts of the program that use the most energy count four times. #}
+      {% set ns.weights = [] %}
+      {% for i in range(length) %}
+        {% set part = (i + 0.5) / length %}
+        {% set heavy = (program_profile == 'start' and part < 0.35)
+          or (program_profile == 'start_end' and (part < 0.3 or 0.6 < part < 0.85)) %}
+        {% set ns.weights = ns.weights + [4 if heavy else 1] %}
+      {% endfor %}
+
+      {# The last moment to start: the maximum wait, or earlier to be finished in time. #}
+      {% set ready_since = as_timestamp(states[ready_switch].last_changed) %}
+      {% set ns.latest = ready_since + max_wait * 3600 %}
+      {% if use_finish_time %}
+        {% set ns.finish = none %}
+        {% for day in range(-2, 3) %}
+          {% set finish = as_timestamp(today_at(finish_time) + timedelta(days=day)) %}
+          {% if ns.finish is none and finish >= ready_since + length * quarter %}
+            {% set ns.finish = finish %}
+          {% endif %}
+        {% endfor %}
+        {% set ns.latest = [ns.latest, ns.finish - length * quarter] | min %}
+      {% endif %}
+
+      {# Compare the starts. "fallback" is the last allowed start, or the first one when it is already too late. #}
+      {% set ns.best = none %}
+      {% set ns.best_cost = none %}
+      {% set ns.now_cost = none %}
+      {% set ns.fallback = none %}
+      {% for i in range(horizon) %}
+        {% set at = first + i * quarter %}
+        {% set in_time = at <= ns.latest %}
+        {% if (in_time or ns.fallback is none) and true not in ns.quiet[i:i + length + (extra if i == 0 else 0)] %}
+          {% set ns.fallback = at %}
+          {% set slots = ns.costs[i:i + length] %}
+          {% if in_time and none not in slots %}
+            {% set total = namespace(cost=0) %}
+            {% for slot in slots %}
+              {% set total.cost = total.cost + slot * ns.weights[loop.index0] %}
+            {% endfor %}
+            {% if i == 0 %}
+              {% set ns.now_cost = total.cost %}
+            {% endif %}
+            {% if ns.best_cost is none or total.cost < ns.best_cost - 0.000001 %}
+              {% set ns.best = at %}
+              {% set ns.best_cost = total.cost %}
+            {% endif %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% set saving = 0 %}
+      {% if ns.now_cost is not none and ns.now_cost != 0 %}
+        {% set saving = (ns.now_cost - ns.best_cost) / (ns.now_cost | abs) * 100 %}
+        {% if saving < min_saving %}
+          {% set ns.best = first %}
+          {% set saving = 0 %}
+        {% endif %}
+      {% endif %}
+      {% set start = ns.best if ns.best is not none else ns.fallback %}
+      {{ {'start': start, 'due': start is not none and start <= current, 'priced': ns.best is not none,
+          'saving': saving | round(0) | int, 'quiet': true in ns.quiet[:length + extra]} }}
+    {% endif %}
+  running: "{{ power_sensors | map('states') | map('float', 0) | select('>', running_power) | list | count > 0 }}"
+  blocked: "{{ blocking_entities | select('is_state', 'on') | list | count > 0 }}"
+  # Home Assistant was off at the planned start.
+  missed: >-
+    {% set planned = as_timestamp(states(planned_helpers[0]), none) if planned_helpers else none %}
+    {{ trigger.id == 'started' and is_state(ready_switch, 'on') and planned is not none
+    and 0 <= as_timestamp(now()) - planned < 43200 }}
+  free_energy: >-
+    {{ surplus_sensors | map('states') | map('float', 0) | select('>=', surplus_power) | list | count > 0
+    or (is_state('sun.sun', 'above_horizon')
+    and battery_sensors | map('states') | map('float', 0) | select('>=', battery_level) | list | count > 0) }}
+  # What to do in this run: "start", "solar" (start when it lasts), "already_on", "plan" or "none".
+  decision: >-
+    {% set helper = as_timestamp(states(planned_helpers[0]), 0) if planned_helpers else none %}
+    {% if not is_state(ready_switch, 'on') %}
+      none
+    {% elif trigger.id == 'running' %}
+      already_on
+    {% elif (plan.due or missed) and not blocked and not plan.quiet %}
+      {{ 'already_on' if running else 'start' }}
+    {% elif free_energy and not blocked and not plan.quiet and not running %}
+      solar
+    {% elif trigger.id == 'ready' or (plan.start is not none and helper is not none and helper != plan.start) %}
+      plan
+    {% else %}
+      none
+    {% endif %}
+
+triggers:
+  - trigger: state
+    entity_id: !input ready_switch
+    from: "off"
+    to: "on"
+    id: ready
+  - trigger: time_pattern
+    minutes: /5
+    id: tick
+  - trigger: homeassistant
+    event: start
+    id: started
+  - trigger: numeric_state
+    entity_id: !input power_sensor
+    above: !input running_power
+    for:
+      minutes: 5
+    id: running
+
+conditions:
+  - condition: template
+    value_template: "{{ decision != 'none' }}"
+
+actions:
+  - alias: The appliance is already running
+    if:
+      - condition: template
+        value_template: "{{ decision == 'already_on' }}"
+    then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: !input ready_switch
+      - stop: The appliance is already running
+  - alias: Wait to see if the solar power lasts
+    if:
+      - condition: template
+        value_template: "{{ decision == 'solar' }}"
+    then:
+      - wait_template: >-
+          {{ not is_state(ready_switch, 'on')
+          or not (surplus_sensors | map('states') | map('float', 0) | select('>=', surplus_power) | list | count > 0
+          or battery_sensors | map('states') | map('float', 0) | select('>=', battery_level) | list | count > 0) }}
+        timeout:
+          minutes: !input surplus_minutes
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed }}"
+        then:
+          - stop: The solar power did not last, or the start was cancelled
+  - alias: Show the planned start
+    if:
+      - condition: template
+        value_template: "{{ planned_helpers | count > 0 and (plan.start is not none or decision != 'plan') }}"
+    then:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: !input planned_helper
+        data:
+          timestamp: "{{ plan.start if decision == 'plan' else as_timestamp(now()) }}"
+        continue_on_error: true
+  - alias: Only a new plan
+    if:
+      - condition: template
+        value_template: "{{ decision == 'plan' }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ trigger.id == 'ready' and notify_planned and phones | count > 0 }}"
+        then:
+          - action: notify.send_message
+            target:
+              entity_id: !input notify_entity
+            data:
+              title: !input appliance_name
+              message: >-
+                {% if plan.start is none %}
+                  There is no allowed start time. Check the quiet hours.
+                {% elif plan.due %}
+                  Starts as soon as nothing blocks it.
+                {% else %}
+                  {% set other_day = (plan.start | timestamp_custom('%j')) != now().strftime('%j') %}
+                  Starts {{ 'tomorrow ' if other_day }}at {{ plan.start | timestamp_custom('%H:%M') }}
+                  {%- if not plan.priced %}, because there are no prices yet
+                  {%- elif plan.saving > 0 %}, {{ plan.saving }}% cheaper than now{% endif %}.
+                {% endif %}
+            continue_on_error: true
+      - stop: The cheapest moment is later
+  - alias: Without a power sensor the start cannot be checked
+    if:
+      - condition: template
+        value_template: "{{ power_sensors | count == 0 }}"
+    then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: !input ready_switch
+  - alias: Start the appliance
+    repeat:
+      sequence:
+        - alias: Run the start actions
+          choose: []
+          default: !input start_actions
+        - if:
+            - condition: template
+              value_template: "{{ power_sensors | count > 0 }}"
+          then:
+            - wait_template: >-
+                {{ power_sensors | map('states') | map('float', 0) | select('>', running_power) | list | count > 0 }}
+              timeout:
+                minutes: !input check_minutes
+      until:
+        - condition: template
+          value_template: >-
+            {{ power_sensors | count == 0 or repeat.index > retries
+            or power_sensors | map('states') | map('float', 0) | select('>', running_power) | list | count > 0 }}
+  - variables:
+      success: >-
+        {{ power_sensors | count == 0
+        or power_sensors | map('states') | map('float', 0) | select('>', running_power) | list | count > 0 }}
+  # Also after a failed start. Otherwise the blueprint would press the button every five minutes.
+  - action: input_boolean.turn_off
+    target:
+      entity_id: !input ready_switch
+  - alias: Send a message
+    if:
+      - condition: template
+        value_template: "{{ phones | count > 0 and (notify_started or not success) }}"
+    then:
+      - action: notify.send_message
+        target:
+          entity_id: !input notify_entity
+        data:
+          title: !input appliance_name
+          message: >-
+            {% if not success %}
+              Did not start. Check the appliance and turn the ready switch on again.
+            {% elif decision == 'solar' %}
+              Started on solar power.
+            {% else %}
+              Started.
+            {% endif %}
+        continue_on_error: true
+  - if:
+      - condition: template
+        value_template: "{{ not success }}"
+    then:
+      - alias: Run the actions for a failed start
+        choose: []
+        default: !input failed_actions

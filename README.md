@@ -17,10 +17,15 @@ own texts in Home Assistant.
 | [Room Motion Adaptive Lighting](blueprints/automation/room_motion_adaptive_lighting.yaml) | Motion lighting for up to 10 lights that follows a brightness and color temperature sensor | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_motion_adaptive_lighting.yaml) |
 | [Room Dimmer Control](blueprints/automation/room_dimmer_zha_hue.yaml) | Philips Hue dimmer on ZHA as the wall switch for the room lighting above | Automation | 2026.12 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Froom_dimmer_zha_hue.yaml) |
 | [Garden Lights Auto Control](blueprints/automation/backyard-lights.yaml) | Garden light on lux level, with motion, sleep mode and curtain | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbackyard-lights.yaml) |
+| [Seasonal Lights](blueprints/automation/seasonal_lights.yaml) | Christmas lights between two dates, every year, on darkness, time, sleep mode and presence | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fseasonal_lights.yaml) |
+| [Presence Simulation](blueprints/automation/presence_simulation.yaml) | Makes the house look lived in on dark evenings while nobody is home | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpresence_simulation.yaml) |
 | [Cover Schedule and Sun Shading](blueprints/automation/cover_schedule_shading.yaml) | Open and close a cover on light and time, with sun shading, sleep mode and window contact | Automation | 2025.4 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcover_schedule_shading.yaml) |
 | [Door Light](blueprints/automation/door_light.yaml) | Closet, pantry or shed light that follows the door, with a maximum time, dim warning, motion and night brightness | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fdoor_light.yaml) |
 | [Appliance Finished](blueprints/automation/appliance_finished.yaml) | Tells you when a washing machine or dishwasher is finished, and waits until you can hear it | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fappliance_finished.yaml) |
+| [Appliance Cheapest Start](blueprints/automation/appliance_cheapest_start.yaml) | Starts a dishwasher or washing machine at the cheapest moment, with finish time, quiet hours, solar power and a check that it started | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fappliance_cheapest_start.yaml) |
 | [Boolean Sensor to Switch Control](blueprints/automation/motion_switch_control.yaml) | Let a switch or light follow a sensor, with delays | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmotion_switch_control.yaml) |
+| [Switch Off When Unused](blueprints/automation/switch_off_unused.yaml) | Turns off a device after low power, no motion or a maximum time | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fswitch_off_unused.yaml) |
+| [Robot Vacuum Schedule](blueprints/automation/vacuum_schedule.yaml) | Robot vacuum on fixed days or at bedtime, with later days, mopping days and waiting for an empty room | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fvacuum_schedule.yaml) |
 | [Ring Keypad for Alarmo](blueprints/automation/ring_keypad_alarmo.yaml) | Ring Alarm Keypad v2 (Z-Wave JS) as a keypad for Alarmo | Automation | 2024.10 | English | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fring_keypad_alarmo.yaml) |
 | [Slimme sproeizone](blueprints/automation/gardenv3.yaml) | Irrigation zone (Sonoff SWV valve on ZHA) that adapts to temperature, rain and frost | Automation | 2024.10 | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fgardenv3.yaml) |
 | [Robotgrasmaaier](blueprints/automation/mower.yaml) | Robot mower schedule with rain detection and drying time | Automation | 2024.10 | Dutch | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fremcom%2Fha-blueprints%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fmower.yaml) |
@@ -77,6 +82,23 @@ the dark, the light only comes on with motion. When the lux sensor fails, the po
 You need a light, a lux sensor, a motion sensor and an `input_boolean` for sleep mode. A cover and an
 `input_boolean` for manual override are optional.
 
+### Seasonal Lights
+
+Switches Christmas lights and other seasonal lights between two dates, every year again. The lights are on while it is
+dark in the morning and evening, or the whole day, and can follow sleep mode and presence. On New Year's Eve, or other
+dates you choose, they stay on longer. Extra actions can start a scene or an effect.
+
+You need a switch or light. A darkness sensor is optional; without one the sun is used.
+
+### Presence Simulation
+
+Lights living areas in turn on dark evenings while nobody is home, with short visits to other rooms and a fixed route at
+bedtime. All times and the brightness vary. It stops at once when somebody comes home.
+
+You need a person or presence sensor and some lights. Add the `input_select` helpers of Room Motion Adaptive Lighting
+under "Rooms to Pause" when the same rooms use that blueprint. They are set to `disabled` during the simulation and back
+to `auto` after it. A room in that list that you had disabled yourself also returns to `auto`.
+
 ### Cover Schedule and Sun Shading
 
 Opens a cover when it gets light and closes it when it gets dark, between an earliest and a latest time. The cover
@@ -117,10 +139,40 @@ Written from scratch as a small replacement for
 [Appliance Notifications & Actions](https://gist.github.com/Blackshome/42586b567d243d432887cadf54e18906) by
 Blackshome. Use the original if you need a live countdown, energy costs, service reminders or a watchdog.
 
+### Appliance Cheapest Start
+
+Load the appliance, turn on the ready switch, and it starts when the whole program costs the least. The plan is worked
+out again every 5 minutes, so it follows new prices. Optional:
+
+- a finish time, a maximum wait and quiet hours;
+- a [Solcast](https://github.com/BJReplay/ha-solcast-solar) forecast, which makes hours with expected solar power cheaper;
+- an immediate start on solar surplus or a full home battery;
+- a power sensor, to check that the appliance really started.
+
+You need an `input_boolean`, something that starts the appliance, and a sensor with a list of prices in its attributes.
+Each row needs a start time and a price. Common names, such as `start` and `value` or `start_time` and `price_per_kwh`,
+are recognized. Integrations that only offer prices through an action, such as the built-in Nord Pool and EnergyZero,
+need a template sensor in between. Without usable prices the appliance starts at the last possible moment.
+
 ### Boolean Sensor to Switch Control
 
 Turns a switch, light or `input_boolean` on, off or over when a sensor turns on or off. Each direction has its own
 action and delay, and there are separate conditions for turning on and turning off. After a restart of Home Assistant the switch is matched to the sensor.
+
+### Switch Off When Unused
+
+Turns off a desk, charger, compressor or light when its power stays low and there is no motion, or after a maximum time.
+It can warn you first, and stays away while an entity you choose is on.
+
+You need a switch or light, and at least a power sensor, a motion sensor or a maximum time.
+
+### Robot Vacuum Schedule
+
+Starts a robot vacuum at a fixed time, at a later time on days you choose, or when something turns on, such as sleep mode
+at bedtime. It waits until the room is empty and skips the run when that takes too long. On mopping days it chooses
+another cleaning mode. You can get a message when the vacuum does not start or has an error.
+
+You need a `vacuum` entity. Create one automation for each vacuum.
 
 ### Ring Keypad for Alarmo
 
